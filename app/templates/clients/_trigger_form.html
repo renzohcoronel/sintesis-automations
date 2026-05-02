@@ -1,0 +1,34 @@
+{# Form de trigger manual del coordinator. Reutilizable. #}
+<form
+  hx-post="/clients/{{ current_client.slug }}/generate"
+  hx-target="#run-status"
+  hx-swap="innerHTML"
+>
+  <label for="weekly_trends_json">
+    Tendencias semanales (JSON, opcional)
+    <small>Lista de objetos <code>{"keyword": "...", "description": "...", "source_url": "..."}</code></small>
+  </label>
+  <textarea
+    id="weekly_trends_json"
+    name="weekly_trends_json"
+    rows="3"
+    placeholder='[{"keyword":"jordan retro","description":"high engagement"}]'
+  ></textarea>
+
+  <label for="commercial_dates_json">
+    Fechas comerciales (JSON, opcional)
+    <small>Lista de objetos <code>{"name": "...", "date": "YYYY-MM-DD", "type": "..."}</code></small>
+  </label>
+  <textarea
+    id="commercial_dates_json"
+    name="commercial_dates_json"
+    rows="3"
+    placeholder='[{"name":"Black Friday","date":"2026-11-27","type":"campaign"}]'
+  ></textarea>
+
+  <button type="submit">Generar grilla ahora</button>
+  <small class="muted">
+    El run corre en background. La página se actualiza con el progreso cada 2s.
+  </small>
+</form>
+<div id="run-status"></div>

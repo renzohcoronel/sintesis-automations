@@ -17,7 +17,7 @@ from fastapi import (
 )
 from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.agents.content.strategy_coordinator import run_strategy_coordinator
@@ -27,8 +27,10 @@ from app.core.exceptions import ClientNotFoundError
 from app.core.logging import get_logger
 from app.db.models.agent_run import AgentRun
 from app.db.models.content_cycle import ContentCycle
+from app.db.models.content_piece import ContentPiece
 from app.db.repositories import agent_run_repo, client_repo
 from app.db.session import SessionLocal
+from app.schemas.commercial_date import CommercialDate
 from app.schemas.weekly_trend import WeeklyTrend
 
 logger = get_logger(__name__)
@@ -38,8 +40,12 @@ TIMEOUT_SECONDS = 600
 RUNNING_CUTOFF_MINUTES = 30
 
 
-def _parse_weekly_trends_json(raw: str) -> list[dict[str, Any]]:
-    """Devuelve lista de dicts validados o lanza HTTPException 422."""
+def _parse_json_list(raw: str, field_name: str, schema: type[Any]) -> list[dict[str, Any]]:
+    """Parsea un textarea JSON como lista de objetos validados contra `schema`.
+
+    Lanza HTTPException 422 con detalle claro: distingue 'JSON inválido' vs
+    'shape incorrecta'.
+    """
     cleaned = (raw or "").strip()
     if not cleaned:
         return []
@@ -47,22 +53,22 @@ def _parse_weekly_trends_json(raw: str) -> list[dict[str, Any]]:
         parsed = json.loads(cleaned)
     except json.JSONDecodeError as exc:
         raise HTTPException(
-            status_code=422, detail=f"weekly_trends_json: JSON inválido ({exc.msg})"
+            status_code=422, detail=f"{field_name}: JSON inválido ({exc.msg})"
         ) from exc
     if not isinstance(parsed, list):
         raise HTTPException(
             status_code=422,
-            detail="weekly_trends_json: debe ser una lista de objetos",
+            detail=f"{field_name}: debe ser una lista de objetos",
         )
     out: list[dict[str, Any]] = []
     for idx, item in enumerate(parsed):
         if not isinstance(item, dict):
             raise HTTPException(
                 status_code=422,
-                detail=f"weekly_trends_json[{idx}]: debe ser un objeto",
+                detail=f"{field_name}[{idx}]: debe ser un objeto",
             )
         try:
-            trend = WeeklyTrend.model_validate(item)
+            validated = schema.model_validate(item)
         except ValidationError as exc:
             errors = exc.errors()
             first = errors[0] if errors else {"msg": "shape inválida"}
@@ -70,12 +76,20 @@ def _parse_weekly_trends_json(raw: str) -> list[dict[str, Any]]:
             raise HTTPException(
                 status_code=422,
                 detail=(
-                    f"weekly_trends_json[{idx}]: {loc}: "
+                    f"{field_name}[{idx}]: {loc}: "
                     f"{first.get('msg', 'shape inválida')}"
                 ),
             ) from exc
-        out.append(trend.model_dump(mode="json"))
+        out.append(validated.model_dump(mode="json"))
     return out
+
+
+def _parse_weekly_trends_json(raw: str) -> list[dict[str, Any]]:
+    return _parse_json_list(raw, "weekly_trends_json", WeeklyTrend)
+
+
+def _parse_commercial_dates_json(raw: str) -> list[dict[str, Any]]:
+    return _parse_json_list(raw, "commercial_dates_json", CommercialDate)
 
 
 def _has_active_run(db: Session, client_id: int) -> bool:
@@ -90,7 +104,11 @@ def _has_active_run(db: Session, client_id: int) -> bool:
 
 
 async def _run_strategy_in_background(
-    *, run_id: int, client_id: int, weekly_trends: list[dict[str, Any]]
+    *,
+    run_id: int,
+    client_id: int,
+    weekly_trends: list[dict[str, Any]],
+    commercial_dates: list[dict[str, Any]],
 ) -> None:
     """Background entry point. Abre su propia sesión y la cierra en finally."""
     db_bg = SessionLocal()
@@ -100,6 +118,7 @@ async def _run_strategy_in_background(
             client_id,
             agent_run_id=run_id,
             weekly_trends=weekly_trends,
+            commercial_dates=commercial_dates,
         )
     except Exception as exc:  # noqa: BLE001
         logger.error(
@@ -121,6 +140,7 @@ def trigger_generate_ui(
     request: Request,
     background_tasks: BackgroundTasks,
     weekly_trends_json: str = Form(""),
+    commercial_dates_json: str = Form(""),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     client = client_repo.get_by_slug(db, client_slug)
@@ -128,6 +148,7 @@ def trigger_generate_ui(
         raise HTTPException(status_code=404, detail=str(ClientNotFoundError(client_slug)))
 
     weekly_trends = _parse_weekly_trends_json(weekly_trends_json)
+    commercial_dates = _parse_commercial_dates_json(commercial_dates_json)
 
     if _has_active_run(db, client.id):
         raise HTTPException(
@@ -146,12 +167,14 @@ def trigger_generate_ui(
         run_id=run.id,
         client_id=client.id,
         weekly_trends=weekly_trends,
+        commercial_dates=commercial_dates,
     )
     logger.info(
         "ui_trigger_dispatched",
         agent_run_id=run.id,
         client_slug=client.slug,
         weekly_trends_count=len(weekly_trends),
+        commercial_dates_count=len(commercial_dates),
     )
 
     return templates.TemplateResponse(
@@ -160,7 +183,7 @@ def trigger_generate_ui(
         context={
             "run_id": run.id,
             "client_slug": client.slug,
-            "state": {"status": "running", "elapsed_seconds": 0},
+            "state": {"status": "running", "elapsed_seconds": 0, "pieces_generated": 0},
         },
     )
 
@@ -188,8 +211,13 @@ def run_status(
 
     elapsed = int((datetime.utcnow() - run.started_at).total_seconds())
 
+    # cycle_id: preferí el persistido en metadata_json (set por el coordinator
+    # apenas crea el cycle). Fallback al heurístico 'último cycle del cliente'
+    # solo cuando run terminó success y el metadata aún no se haya populado.
     cycle_id: int | None = None
-    if run.status == "success" and run.client_id is not None:
+    if run.metadata_json:
+        cycle_id = run.metadata_json.get("cycle_id")
+    if cycle_id is None and run.status == "success" and run.client_id is not None:
         last_cycle_stmt = (
             select(ContentCycle)
             .where(ContentCycle.client_id == run.client_id)
@@ -198,6 +226,16 @@ def run_status(
         )
         cycle_row = db.execute(last_cycle_stmt).scalar_one_or_none()
         cycle_id = cycle_row.id if cycle_row else None
+
+    pieces_generated = 0
+    if cycle_id is not None:
+        pieces_generated = int(
+            db.execute(
+                select(func.count(ContentPiece.id)).where(
+                    ContentPiece.cycle_id == cycle_id
+                )
+            ).scalar_one()
+        )
 
     state_status = (
         "stuck"
@@ -211,6 +249,7 @@ def run_status(
         "tokens_used": run.tokens_used,
         "cost_usd": run.cost_usd,
         "cycle_id": cycle_id,
+        "pieces_generated": pieces_generated,
         "error_message": run.error_message,
     }
     return templates.TemplateResponse(

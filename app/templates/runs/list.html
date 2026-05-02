@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Runs · {{ current_client.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li><a href="/clients/{{ current_client.slug }}">{{ current_client.name }}</a></li>
+    <li>Runs</li>
+  </ul>
+</nav>
+
+<header>
+  <h1>Runs de {{ current_client.name }}</h1>
+  <p class="muted">Auditoría completa de cada invocación del strategy_coordinator.</p>
+</header>
+
+{% if runs %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Run</th>
+      <th scope="col">Status</th>
+      <th scope="col">Inicio</th>
+      <th scope="col">Duración</th>
+      <th scope="col">Tokens</th>
+      <th scope="col">Costo</th>
+      <th scope="col">Cycle</th>
+      <th scope="col">Timeline</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for run in runs %}
+    <tr>
+      <td>#{{ run.id }}</td>
+      <td>
+        {% if run.status == "success" %}<mark class="success">success</mark>
+        {% elif run.status == "failed" %}<mark class="error">failed</mark>
+        {% elif run.status == "running" %}<mark class="warning">running</mark>
+        {% else %}<mark>{{ run.status }}</mark>
+        {% endif %}
+      </td>
+      <td>{{ run.started_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+      <td>
+        {% if run.finished_at %}
+          {{ ((run.finished_at - run.started_at).total_seconds() | int) }}s
+        {% else %}
+          —
+        {% endif %}
+      </td>
+      <td>{{ run.tokens_used or "—" }}</td>
+      <td>{% if run.cost_usd %}${{ "%.4f" | format(run.cost_usd) }}{% else %}—{% endif %}</td>
+      <td>
+        {% set cycle_id = (run.metadata_json or {}).get("cycle_id") %}
+        {% if cycle_id %}
+          <a href="/clients/{{ current_client.slug }}/cycles/{{ cycle_id }}">Cycle {{ cycle_id }}</a>
+        {% else %}
+          —
+        {% endif %}
+      </td>
+      <td><a href="/runs/{{ run.id }}/timeline">Timeline</a></td>
+    </tr>
+    {% if run.error_message %}
+    <tr><td colspan="8"><small class="error">{{ run.error_message }}</small></td></tr>
+    {% endif %}
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<article>
+  <p>Este cliente todavía no tiene runs.</p>
+  <a role="button" href="/clients/{{ current_client.slug }}">Ir a generar el primero</a>
+</article>
+{% endif %}
+{% endblock %}

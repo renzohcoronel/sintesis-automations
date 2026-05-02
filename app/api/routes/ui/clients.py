@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, templates
 from app.core.exceptions import ClientNotFoundError
 from app.core.logging import get_logger
+from app.db.models.agent_run import AgentRun
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
 from app.db.repositories import client_repo
@@ -325,10 +326,21 @@ def client_detail(
         ).scalar_one()
         rows.append({"cycle": cycle, "total": int(total), "manual_review": int(manual)})
 
+    last_run_stmt = (
+        select(AgentRun)
+        .where(
+            AgentRun.client_id == client.id,
+            AgentRun.agent_name == "strategy_coordinator",
+        )
+        .order_by(desc(AgentRun.started_at))
+        .limit(1)
+    )
+    last_run = db.execute(last_run_stmt).scalar_one_or_none()
+
     return templates.TemplateResponse(
         request=request,
         name="clients/detail.html",
-        context={"current_client": client, "rows": rows},
+        context={"current_client": client, "rows": rows, "last_run": last_run},
     )
 
 

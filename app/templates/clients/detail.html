@@ -8,31 +8,46 @@
   </ul>
 </nav>
 
-<header>
-  <h1>{{ current_client.name }}</h1>
-  <p><small>Slug: <code>{{ current_client.slug }}</code> · Plataformas: {{ current_client.active_platforms | join(", ") }}</small></p>
+<header class="grid">
+  <hgroup>
+    <h1>{{ current_client.name }}</h1>
+    <p class="muted">
+      Slug: <code>{{ current_client.slug }}</code> ·
+      Plataformas: {{ current_client.active_platforms | join(", ") if current_client.active_platforms else "—" }} ·
+      {% if current_client.is_active %}<mark class="success">activo</mark>{% else %}<mark class="muted">inactivo</mark>{% endif %}
+    </p>
+  </hgroup>
+  <div style="text-align: right;">
+    <a role="button" class="secondary" href="/clients/{{ current_client.slug }}/edit">Editar</a>
+    <a role="button" class="secondary" href="/clients/{{ current_client.slug }}/runs">Runs</a>
+    <a role="button" class="secondary" href="/clients/{{ current_client.slug }}/brand-vault">Brand Vault</a>
+  </div>
 </header>
+
+{% if last_run %}
+<article>
+  <header>
+    <strong>Último run:</strong>
+    {% if last_run.status == "success" %}<mark class="success">success</mark>
+    {% elif last_run.status == "failed" %}<mark class="error">failed</mark>
+    {% elif last_run.status == "running" %}<mark class="warning">running</mark>
+    {% else %}<mark>{{ last_run.status }}</mark>
+    {% endif %}
+    · #{{ last_run.id }}
+    · {{ last_run.started_at.strftime("%Y-%m-%d %H:%M") }}
+    {% if last_run.tokens_used %}· {{ last_run.tokens_used }} tokens{% endif %}
+    {% if last_run.cost_usd %}· ${{ "%.4f" | format(last_run.cost_usd) }}{% endif %}
+  </header>
+  {% if last_run.error_message %}
+  <p class="error"><small>{{ last_run.error_message }}</small></p>
+  {% endif %}
+  <a href="/runs/{{ last_run.id }}/timeline">Ver timeline</a>
+</article>
+{% endif %}
 
 <section>
   <h2>Generar nueva grilla</h2>
-  <form
-    hx-post="/clients/{{ current_client.slug }}/generate"
-    hx-target="#run-status"
-    hx-swap="innerHTML"
-  >
-    <label for="weekly_trends_json">
-      Tendencias semanales (JSON, opcional)
-      <small>Lista de objetos <code>{"keyword": "...", "description": "..."}</code></small>
-    </label>
-    <textarea
-      id="weekly_trends_json"
-      name="weekly_trends_json"
-      rows="4"
-      placeholder='[{"keyword":"jordan retro","description":"high engagement"}]'
-    ></textarea>
-    <button type="submit">Generar grilla ahora</button>
-  </form>
-  <div id="run-status"></div>
+  {% include "clients/_trigger_form.html" %}
 </section>
 
 <section>

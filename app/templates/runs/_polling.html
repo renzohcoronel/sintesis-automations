@@ -1,6 +1,7 @@
 {# Partial polling-eable. Re-renderiza cada 2s vía hx-trigger=load delay:2s. #}
 {% set status = state.status %}
 {% set elapsed = state.elapsed_seconds %}
+{% set pieces = state.pieces_generated or 0 %}
 <article
   id="run-poll-{{ run_id }}"
   {% if status == 'running' %}
@@ -19,24 +20,40 @@
   <header>
     <strong>Run #{{ run_id }}</strong>
     <small> · {{ elapsed }}s</small>
+    {% if pieces > 0 %}
+    <small> · <strong>{{ pieces }}</strong> piezas persistidas</small>
+    {% endif %}
+    {% if state.tokens_used %}
+    <small> · {{ state.tokens_used }} tokens</small>
+    {% endif %}
+    {% if state.cost_usd %}
+    <small> · ${{ "%.4f" | format(state.cost_usd) }}</small>
+    {% endif %}
   </header>
   {% if status == 'running' %}
     {% if elapsed < 30 %}
-      <p aria-busy="true">Iniciando run…</p>
-    {% elif elapsed < 120 %}
-      <p aria-busy="true">Generando piezas…</p>
+      <p aria-busy="true">Iniciando run y armando contexto…</p>
+    {% elif pieces == 0 and elapsed < 90 %}
+      <p aria-busy="true">Grid Planner trabajando — aún no hay piezas persistidas.</p>
+    {% elif elapsed < 300 %}
+      <p aria-busy="true">Generando piezas con Copy Generator…</p>
     {% else %}
       <p aria-busy="true">Esto está tomando más de lo esperado…</p>
     {% endif %}
+    <a href="/runs/{{ run_id }}/timeline">Ver timeline en vivo</a>
   {% elif status == 'success' %}
-    <p><strong>Listo.</strong> Redirigiendo al cycle…</p>
+    <p><strong>Listo.</strong> {{ pieces }} piezas generadas. Redirigiendo al cycle…</p>
   {% elif status == 'failed' %}
-    <p><strong>Run fallado.</strong>
+    <p class="error"><strong>Run fallado.</strong>
       {% if state.error_message %}<br><small>{{ state.error_message }}</small>{% endif %}
     </p>
     <a href="/runs/{{ run_id }}/timeline">Ver timeline</a>
   {% elif status == 'stuck' %}
-    <p><strong>Run posiblemente colgado.</strong> Pasaron más de 10 min sin terminar.</p>
+    <p class="warning">
+      <strong>Run posiblemente colgado.</strong>
+      Pasaron más de 10 min sin terminar.
+      Es posible que el proceso haya muerto silenciosamente; el cutoff de 30 min permite disparar otro run.
+    </p>
     <a href="/runs/{{ run_id }}/timeline">Ver timeline</a>
   {% endif %}
 </article>

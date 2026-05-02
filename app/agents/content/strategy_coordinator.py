@@ -150,6 +150,7 @@ async def run_strategy_coordinator(
     db.add(cycle)
     db.commit()
     db.refresh(cycle)
+    agent_run_repo.attach_cycle_id(db, agent_run_id, cycle.id)
 
     okrs_payload = [
         {

@@ -60,3 +60,20 @@ def mark_failed(db: Session, run_id: int, error_message: str) -> AgentRun | None
     db.commit()
     db.refresh(run)
     return run
+
+
+def attach_cycle_id(db: Session, run_id: int, cycle_id: int) -> AgentRun | None:
+    """Persiste el cycle_id que el coordinator creó dentro de metadata_json.
+
+    Permite que el polling muestre piezas-persistidas-hasta-ahora de ese cycle
+    sin tener que recurrir al heurístico 'último cycle del cliente'.
+    """
+    run = db.get(AgentRun, run_id)
+    if run is None:
+        return None
+    metadata = dict(run.metadata_json or {})
+    metadata["cycle_id"] = cycle_id
+    run.metadata_json = metadata
+    db.commit()
+    db.refresh(run)
+    return run
