@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Clientes · Agno Marketing{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li>Clientes</li>
+  </ul>
+</nav>
+
+<header class="grid">
+  <hgroup>
+    <h1>Clientes</h1>
+    <p class="muted">Plataformas permitidas: {{ allowed_platforms | join(", ") }}.</p>
+  </hgroup>
+  <div style="text-align: right;">
+    <a role="button" href="/clients/new">+ Nuevo cliente</a>
+  </div>
+</header>
+
+{% if rows %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Slug</th>
+      <th scope="col">Nombre</th>
+      <th scope="col">Plataformas</th>
+      <th scope="col">Cycles</th>
+      <th scope="col">Estado</th>
+      <th scope="col">Acciones</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td><code>{{ row.client.slug }}</code></td>
+      <td><a href="/clients/{{ row.client.slug }}">{{ row.client.name }}</a></td>
+      <td>{{ row.client.active_platforms | join(", ") if row.client.active_platforms else "—" }}</td>
+      <td>{{ row.cycles_count }}</td>
+      <td>
+        {% if row.client.is_active %}
+        <mark class="success">activo</mark>
+        {% else %}
+        <mark class="muted">inactivo</mark>
+        {% endif %}
+      </td>
+      <td>
+        <a href="/clients/{{ row.client.slug }}/edit">Editar</a>
+        ·
+        <form
+          method="post"
+          action="/clients/{{ row.client.slug }}/toggle-active"
+          style="display: inline;"
+          onsubmit="return confirm('{{ 'Desactivar' if row.client.is_active else 'Reactivar' }} {{ row.client.slug }}?');"
+        >
+          <button type="submit" class="outline" style="padding: 0.2rem 0.6rem; font-size: 0.85em;">
+            {{ "Desactivar" if row.client.is_active else "Reactivar" }}
+          </button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<article>
+  <p>No hay clientes registrados todavía.</p>
+  <a role="button" href="/clients/new">Crear el primero</a>
+</article>
+{% endif %}
+{% endblock %}

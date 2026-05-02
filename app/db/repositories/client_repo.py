@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -22,6 +24,11 @@ def list_active(db: Session) -> list[Client]:
     return list(db.execute(stmt).scalars())
 
 
+def list_all(db: Session) -> list[Client]:
+    stmt = select(Client).order_by(Client.slug)
+    return list(db.execute(stmt).scalars())
+
+
 def create(db: Session, payload: ClientCreate) -> Client:
     client = Client(
         slug=payload.slug,
@@ -32,6 +39,32 @@ def create(db: Session, payload: ClientCreate) -> Client:
         pillars=dict(payload.pillars),
     )
     db.add(client)
+    db.commit()
+    db.refresh(client)
+    return client
+
+
+def update(
+    db: Session,
+    client: Client,
+    *,
+    name: str,
+    notion_page_id: str,
+    active_platforms: list[str],
+    pillars: dict[str, Any],
+) -> Client:
+    """Edita los campos mutables (slug es inmutable: cambia el path en disk del brand vault)."""
+    client.name = name
+    client.notion_page_id = notion_page_id
+    client.active_platforms = list(active_platforms)
+    client.pillars = dict(pillars)
+    db.commit()
+    db.refresh(client)
+    return client
+
+
+def set_active(db: Session, client: Client, *, is_active: bool) -> Client:
+    client.is_active = is_active
     db.commit()
     db.refresh(client)
     return client

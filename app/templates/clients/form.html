@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == "edit" %}Editar {{ current_client.name }}{% else %}Nuevo cliente{% endif %}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li><a href="/clients">Clientes</a></li>
+    {% if mode == "edit" %}
+    <li><a href="/clients/{{ current_client.slug }}">{{ current_client.name }}</a></li>
+    <li>Editar</li>
+    {% else %}
+    <li>Nuevo</li>
+    {% endif %}
+  </ul>
+</nav>
+
+<h1>{% if mode == "edit" %}Editar cliente{% else %}Nuevo cliente{% endif %}</h1>
+
+{% if form_error %}
+<p role="alert" class="error">{{ form_error }}</p>
+{% endif %}
+
+<form method="post" action="{% if mode == 'edit' %}/clients/{{ current_client.slug }}/edit{% else %}/clients{% endif %}">
+  <label for="slug">
+    Slug
+    <input
+      type="text"
+      id="slug"
+      name="slug"
+      value="{{ values.slug }}"
+      pattern="^[a-z0-9][a-z0-9-]{0,49}$"
+      maxlength="50"
+      required
+      {% if mode == "edit" %}readonly aria-readonly="true"{% endif %}
+      aria-describedby="slug-hint"
+    >
+    <small id="slug-hint">
+      Identificador URL-safe (lowercase + dígitos + guiones).
+      {% if mode == "edit" %}<strong>El slug es inmutable</strong> — está atado al path del Brand Vault.{% endif %}
+    </small>
+    {% if field_errors.slug %}<small class="error">{{ field_errors.slug }}</small>{% endif %}
+  </label>
+
+  <label for="name">
+    Nombre
+    <input
+      type="text"
+      id="name"
+      name="name"
+      value="{{ values.name }}"
+      maxlength="200"
+      required
+    >
+    {% if field_errors.name %}<small class="error">{{ field_errors.name }}</small>{% endif %}
+  </label>
+
+  <label for="notion_page_id">
+    Notion page id <small>(opcional)</small>
+    <input
+      type="text"
+      id="notion_page_id"
+      name="notion_page_id"
+      value="{{ values.notion_page_id }}"
+      maxlength="100"
+    >
+  </label>
+
+  <fieldset>
+    <legend>Plataformas activas</legend>
+    {% for platform in allowed_platforms %}
+    <label>
+      <input
+        type="checkbox"
+        name="active_platforms"
+        value="{{ platform }}"
+        {% if platform in values.active_platforms %}checked{% endif %}
+      >
+      {{ platform }}
+    </label>
+    {% endfor %}
+    {% if field_errors.active_platforms %}<small class="error">{{ field_errors.active_platforms }}</small>{% endif %}
+  </fieldset>
+
+  <label for="pillars_json">
+    Pilares (JSON)
+    <textarea
+      id="pillars_json"
+      name="pillars_json"
+      rows="6"
+    >{{ values.pillars_json }}</textarea>
+    <small>
+      Mapa <code>{"pilar": peso}</code> con pesos entre 0 y 1 que sumen ~1.0.
+      Ejemplo: <code>{"educacion": 0.4, "inspiracion": 0.3, "producto": 0.3}</code>.
+    </small>
+    {% if field_errors.pillars_json or field_errors.pillars %}
+    <small class="error">{{ field_errors.pillars_json or field_errors.pillars }}</small>
+    {% endif %}
+  </label>
+
+  {% if mode == "create" %}
+  <label>
+    <input type="checkbox" name="is_active" value="1" {% if values.is_active %}checked{% endif %}>
+    Cliente activo
+  </label>
+  {% endif %}
+
+  <button type="submit">{% if mode == "edit" %}Guardar cambios{% else %}Crear cliente{% endif %}</button>
+  <a role="button" class="secondary" href="{% if mode == 'edit' %}/clients/{{ current_client.slug }}{% else %}/clients{% endif %}">Cancelar</a>
+</form>
+{% endblock %}

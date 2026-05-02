@@ -1,7 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Dashboard · Agno Marketing{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
+<header class="grid">
+  <hgroup>
+    <h1>Dashboard</h1>
+    <p class="muted">Clientes activos.</p>
+  </hgroup>
+  <div style="text-align: right;">
+    <a role="button" class="secondary" href="/clients">Ver todos los clientes</a>
+    <a role="button" href="/clients/new">+ Nuevo cliente</a>
+  </div>
+</header>
 
 {% if rows %}
 <table>
@@ -33,7 +42,7 @@
 {% else %}
 <article>
   <p>No hay clientes activos.</p>
-  <p><small>Para crear uno: <code>curl -X POST http://127.0.0.1:8000/api/clients/ -H "Content-Type: application/json" -d '...'</code></small></p>
+  <a role="button" href="/clients/new">Crear el primero</a>
 </article>
 {% endif %}
 {% endblock %}
