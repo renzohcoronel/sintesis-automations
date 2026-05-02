@@ -6,6 +6,7 @@ from app.db.repositories import (
     brand_vault_edit_repo,
     client_repo,
     content_piece_repo,
+    prompt_repo,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "brand_vault_edit_repo",
     "client_repo",
     "content_piece_repo",
+    "prompt_repo",
 ]

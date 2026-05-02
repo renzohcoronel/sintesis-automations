@@ -11,6 +11,7 @@ from app.db.models.client import Client
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
 from app.db.models.okr import OKR
+from app.db.models.prompt import Prompt, PromptVersion
 
 __all__ = [
     "OKR",
@@ -20,4 +21,6 @@ __all__ = [
     "Client",
     "ContentCycle",
     "ContentPiece",
+    "Prompt",
+    "PromptVersion",
 ]

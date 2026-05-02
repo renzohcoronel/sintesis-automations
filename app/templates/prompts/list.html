@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Prompts · Agno Marketing{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li>Prompts</li>
+  </ul>
+</nav>
+
+<header>
+  <h1>Prompts</h1>
+  <p class="muted">
+    Source-of-truth: tabla <code>prompts</code> en SQLite.
+    Los <code>.md</code> en <code>prompts/</code> se importan al primer arranque y luego son ficción versionada.
+    Para resincronizar desde disco: truncar la tabla y re-arrancar el server.
+  </p>
+</header>
+
+{% if prompts %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Nombre</th>
+      <th scope="col">Versión</th>
+      <th scope="col">Tamaño</th>
+      <th scope="col">Última edición</th>
+      <th scope="col"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in prompts %}
+    <tr>
+      <td><code>{{ p.name }}</code></td>
+      <td>v{{ p.version }}</td>
+      <td>{{ "%.1f" | format((p.content | length) / 1024) }} KB</td>
+      <td>{{ p.updated_at.strftime("%Y-%m-%d %H:%M") if p.updated_at else "—" }}</td>
+      <td><a href="/prompts/{{ p.name }}/edit">Editar</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<article>
+  <p>No hay prompts cargados. La seed corre al startup importando los <code>.md</code> del disco — verificá los logs.</p>
+</article>
+{% endif %}
+{% endblock %}

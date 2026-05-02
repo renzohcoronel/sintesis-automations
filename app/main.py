@@ -27,10 +27,12 @@ from app.api.routes.ui import clients as ui_clients
 from app.api.routes.ui import cycles as ui_cycles
 from app.api.routes.ui import dashboard as ui_dashboard
 from app.api.routes.ui import pieces as ui_pieces
+from app.api.routes.ui import prompts as ui_prompts
 from app.api.routes.ui import runs as ui_runs
 from app.api.routes.ui import triggers as ui_triggers
 from app.config import settings
 from app.core.logging import get_logger, setup_logging
+from app.core.prompts import seed_prompts_if_empty
 from app.jobs.scheduler import setup_scheduler, shutdown_scheduler
 
 setup_logging(settings.LOG_LEVEL)
@@ -39,6 +41,9 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    seeded = seed_prompts_if_empty()
+    if seeded:
+        logger.info("prompts_seeded_from_disk", count=seeded)
     setup_scheduler()
     try:
         yield
@@ -67,6 +72,7 @@ app.include_router(ui_pieces.router, tags=["ui"])
 app.include_router(ui_runs.router, tags=["ui"])
 app.include_router(ui_triggers.router, tags=["ui"])
 app.include_router(ui_brand_vault.router, tags=["ui"])
+app.include_router(ui_prompts.router, tags=["ui"])
 
 
 if __name__ == "__main__":
