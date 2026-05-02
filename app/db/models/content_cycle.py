@@ -13,6 +13,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.db.models.client import Client
+    from app.db.models.content_piece import ContentPiece
 
 
 class ContentCycle(Base):
@@ -29,3 +30,6 @@ class ContentCycle(Base):
     approved_by: Mapped[str | None] = mapped_column(String(100), default=None)
 
     client: Mapped[Client] = relationship(back_populates="cycles")
+    pieces: Mapped[list[ContentPiece]] = relationship(
+        back_populates="cycle", cascade="all, delete-orphan"
+    )

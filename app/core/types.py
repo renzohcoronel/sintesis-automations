@@ -13,6 +13,7 @@ PieceStatus = Literal[
     "borrador_ia",
     "en_revision",
     "aprobado",
+    "aprobado_con_override",
     "programado",
     "publicado",
     "requiere_revision_manual",

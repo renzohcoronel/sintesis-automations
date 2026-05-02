@@ -1,5 +1,15 @@
 """Repositorios CRUD por dominio."""
 
-from app.db.repositories import agent_run_repo, client_repo
+from app.db.repositories import (
+    agent_message_repo,
+    agent_run_repo,
+    client_repo,
+    content_piece_repo,
+)
 
-__all__ = ["agent_run_repo", "client_repo"]
+__all__ = [
+    "agent_message_repo",
+    "agent_run_repo",
+    "client_repo",
+    "content_piece_repo",
+]

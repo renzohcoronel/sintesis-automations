@@ -1,8 +1,11 @@
 """Strategy Coordinator: orquesta la generación del ciclo completo.
 
 Implementación procedural (no Team Agno) para tener control fino sobre el
-loop de retry con feedback. El método queda fácil de envolver como Team
-si el día de mañana se quiere streaming/tracing por sub-agente desde AgentOS.
+loop de retry con feedback. El coordinator recibe el `agent_run_id` ya
+creado por el caller (cron o handler HTTP) y persiste:
+- cada `AgentMessage` con system+user+response+métricas tras cada `Agent.arun()`
+- cada `ContentPiece` con commit propio al cerrar su loop (partial-write seguro)
+- el agregado de tokens/costo al cerrar el run.
 """
 
 from __future__ import annotations
@@ -18,8 +21,14 @@ from app.agents.content.copy_generator import run_copy_generator
 from app.agents.content.grid_planner import run_grid_planner
 from app.core.logging import get_logger
 from app.db.models.content_cycle import ContentCycle
-from app.db.repositories import agent_run_repo, client_repo
+from app.db.repositories import (
+    agent_message_repo,
+    agent_run_repo,
+    client_repo,
+    content_piece_repo,
+)
 from app.knowledge.brand_vault_parser import BrandRules, parse_brand_vault_file
+from app.schemas.agent_trace import AgentTrace
 from app.schemas.content_piece import ContentPiece, CycleOutput
 from app.validators.brand_compliance import validate_brand_compliance
 from app.validators.format_validator import validate_format
@@ -59,23 +68,40 @@ def _validate_piece(
     return brand_result.violations + format_result.violations
 
 
+def _persist_trace(db: Session, agent_run_id: int, trace: AgentTrace) -> None:
+    agent_message_repo.append(
+        db,
+        agent_run_id=agent_run_id,
+        agent_name=trace.agent_name,
+        role="output",
+        content=trace.to_message_content(),
+        tokens_in=trace.tokens_in,
+        tokens_out=trace.tokens_out,
+        cost_usd=trace.cost_usd,
+    )
+
+
 async def _generate_with_retries(
+    db: Session,
+    agent_run_id: int,
     piece_skeleton: ContentPiece,
     client_slug: str,
     brand_rules: BrandRules,
 ) -> tuple[ContentPiece, list[str]]:
     """Devuelve (pieza_final, violaciones_residuales).
 
+    Persiste un AgentMessage por cada llamada al copy_generator (incluyendo retries).
     Si quedan violaciones después de los retries, la pieza requiere revisión manual.
     """
     feedback: list[str] = []
     current = piece_skeleton
     for attempt in range(MAX_RETRIES_PER_PIECE + 1):
-        generated = await run_copy_generator(
+        generated, trace = await run_copy_generator(
             current,
             client_slug=client_slug,
             feedback_from_validators=feedback if attempt > 0 else None,
         )
+        _persist_trace(db, agent_run_id, trace)
         named = _attach_naming(generated, client_slug)
         violations = _validate_piece(named, brand_rules, client_slug)
         if not violations:
@@ -94,11 +120,18 @@ async def _generate_with_retries(
 async def run_strategy_coordinator(
     db: Session,
     client_id: int,
+    *,
+    agent_run_id: int,
     cycle_start: date | None = None,
     cycle_end: date | None = None,
     weekly_trends: list[dict[str, Any]] | None = None,
     commercial_dates: list[dict[str, Any]] | None = None,
 ) -> CycleOutput:
+    """Genera el cycle completo. El `agent_run` ya debe estar creado por el caller.
+
+    Persiste cada `ContentPiece` en su propia transacción (partial-write seguro)
+    y agrega tokens/costo al cerrar el run vía `agent_messages` aggregate.
+    """
     client = client_repo.get_by_id(db, client_id)
     if client is None:
         raise ValueError(f"Client {client_id} no existe")
@@ -129,26 +162,8 @@ async def run_strategy_coordinator(
         if o.is_active
     ]
 
-    input_payload = {
-        "client_slug": client.slug,
-        "cycle_start": cycle_start.isoformat(),
-        "cycle_end": cycle_end.isoformat(),
-        "active_platforms": client.active_platforms,
-        "pillar_distribution": client.pillars,
-        "okrs": okrs_payload,
-        "commercial_dates": commercial_dates or [],
-        "weekly_trends": weekly_trends or [],
-    }
-    run = agent_run_repo.create(
-        db,
-        agent_name="strategy_coordinator",
-        input_hash=_hash(input_payload),
-        client_id=client_id,
-        metadata={"cycle_id": cycle.id},
-    )
-
     try:
-        skeleton, _issues = await run_grid_planner(
+        skeleton, _issues, planner_trace = await run_grid_planner(
             client_slug=client.slug,
             cycle_start=cycle_start,
             cycle_end=cycle_end,
@@ -158,6 +173,7 @@ async def run_strategy_coordinator(
             commercial_dates=commercial_dates or [],
             weekly_trends=weekly_trends or [],
         )
+        _persist_trace(db, agent_run_id, planner_trace)
 
         brand_rules = _load_brand_rules(client.slug)
 
@@ -165,9 +181,34 @@ async def run_strategy_coordinator(
         manual_review: list[ContentPiece] = []
         for piece_skeleton in skeleton:
             final, residual = await _generate_with_retries(
+                db,
+                agent_run_id,
                 piece_skeleton,
                 client_slug=client.slug,
                 brand_rules=brand_rules,
+            )
+            piece_status = "requiere_revision_manual" if residual else "borrador_ia"
+            content_piece_repo.create(
+                db,
+                cycle_id=cycle.id,
+                date=final.date,
+                platform=str(final.platform),
+                pillar=str(final.pillar),
+                format=str(final.format),
+                theme=final.theme,
+                title=final.title,
+                copy=final.copy,
+                cta=final.cta,
+                hashtags=list(final.hashtags),
+                design_notes=final.design_notes,
+                status=piece_status,
+                violations=residual,
+            )
+            logger.info(
+                "piece_persisted",
+                cycle_id=cycle.id,
+                status=piece_status,
+                violations_count=len(residual),
             )
             if residual:
                 manual_review.append(final)
@@ -182,18 +223,31 @@ async def run_strategy_coordinator(
             pieces=completed,
             requires_manual_review=manual_review,
         )
+        metrics = agent_message_repo.aggregate_metrics_by_run(db, agent_run_id)
+        tokens_used = int(metrics["tokens_used"]) if metrics["tokens_used"] else None
+        cost_usd = float(metrics["cost_usd"]) if metrics["cost_usd"] else None
+        if not tokens_used:
+            logger.warning(
+                "agent_run_zero_tokens",
+                agent_run_id=agent_run_id,
+                cycle_id=cycle.id,
+            )
         agent_run_repo.mark_finished(
             db,
-            run.id,
+            agent_run_id,
             output_hash=_hash(output.model_dump(mode="json")),
+            tokens_used=tokens_used,
+            cost_usd=cost_usd,
         )
         logger.info(
             "cycle_generated",
             cycle_id=cycle.id,
             pieces=len(completed),
             manual_review=len(manual_review),
+            tokens_used=tokens_used,
+            cost_usd=cost_usd,
         )
         return output
     except Exception as exc:
-        agent_run_repo.mark_failed(db, run.id, str(exc))
+        agent_run_repo.mark_failed(db, agent_run_id, str(exc))
         raise

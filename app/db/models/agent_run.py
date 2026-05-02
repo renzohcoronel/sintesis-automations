@@ -11,6 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.db.models.agent_message import AgentMessage
     from app.db.models.client import Client
 
 
@@ -33,3 +34,8 @@ class AgentRun(Base):
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
     client: Mapped[Client | None] = relationship(back_populates="runs")
+    messages: Mapped[list[AgentMessage]] = relationship(
+        back_populates="run",
+        cascade="all, delete-orphan",
+        order_by="AgentMessage.sequence_number",
+    )
