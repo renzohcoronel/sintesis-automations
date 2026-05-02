@@ -40,8 +40,11 @@ class ContentPiece(Base):
     violations: Mapped[list[str]] = mapped_column(JSON, default=list)
     manual_override_reason: Mapped[str | None] = mapped_column(Text, default=None)
     overridden_violations: Mapped[list[str] | None] = mapped_column(JSON, default=None)
-    # Persistido en MVP pero NO populado: el cómputo y warning se difieren a Fase 2.
     validators_rules_hash: Mapped[str | None] = mapped_column(String(64), default=None)
+
+    # Notion sync (manual desde UI; F2.R10).
+    notion_page_id: Mapped[str | None] = mapped_column(String(100), default=None)
+    notion_synced_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 

@@ -72,5 +72,27 @@
   {% elif edit_error %}
   <section><p class="error">{{ edit_error }}</p></section>
   {% endif %}
+
+  <section>
+    <h3>Sync a Notion</h3>
+    <p class="muted">
+      {% if piece.notion_page_id %}
+        Última sincronización: {{ piece.notion_synced_at.strftime("%Y-%m-%d %H:%M") if piece.notion_synced_at else "—" }}
+        · Page id: <code>{{ piece.notion_page_id }}</code>
+      {% else %}
+        Esta pieza nunca se sincronizó a Notion.
+      {% endif %}
+      El sync es manual: solo ocurre cuando hacés click.
+    </p>
+    <button
+      type="button"
+      hx-post="/pieces/{{ piece.id }}/sync-notion"
+      hx-target="#notion-sync-status"
+      hx-swap="innerHTML"
+    >
+      {% if piece.notion_page_id %}Re-sincronizar a Notion{% else %}Sincronizar a Notion{% endif %}
+    </button>
+    <div id="notion-sync-status"></div>
+  </section>
 </article>
 {% endblock %}

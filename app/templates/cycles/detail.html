@@ -9,13 +9,27 @@
   </ul>
 </nav>
 
-<header>
-  <h1>Cycle #{{ cycle.id }}</h1>
-  <p>
-    {{ cycle.cycle_start }} → {{ cycle.cycle_end }} · status <strong>{{ cycle.status }}</strong>
-    · generado {{ cycle.generated_at.strftime("%Y-%m-%d %H:%M") }}
-  </p>
+<header class="grid">
+  <hgroup>
+    <h1>Cycle #{{ cycle.id }}</h1>
+    <p>
+      {{ cycle.cycle_start }} → {{ cycle.cycle_end }} · status <strong>{{ cycle.status }}</strong>
+      · generado {{ cycle.generated_at.strftime("%Y-%m-%d %H:%M") }}
+    </p>
+  </hgroup>
+  <div style="text-align: right;">
+    <button
+      type="button"
+      hx-post="/clients/{{ current_client.slug }}/cycles/{{ cycle.id }}/sync-notion"
+      hx-target="#notion-sync-status"
+      hx-swap="innerHTML"
+      hx-confirm="Esto sincroniza TODAS las piezas del cycle a Notion. ¿Confirmás?"
+    >
+      Sincronizar cycle a Notion
+    </button>
+  </div>
 </header>
+<div id="notion-sync-status"></div>
 
 {% if recent_runs %}
 <details>

@@ -1,0 +1,36 @@
+{# Render parcial del resultado de un sync a Notion (piece o cycle). #}
+{% if scope == "piece" %}
+  {% if result.ok %}
+    <p role="status" class="success">
+      ✓ Pieza sincronizada a Notion. Page id: <code>{{ result.notion_page_id }}</code>.
+    </p>
+  {% else %}
+    <p role="alert" class="error">
+      ✗ Sync falló: {{ result.error }}
+    </p>
+  {% endif %}
+{% elif scope == "cycle" %}
+  {% if summary.failed == 0 %}
+    <p role="status" class="success">
+      ✓ {{ summary.ok }} de {{ summary.total }} piezas sincronizadas a Notion.
+    </p>
+  {% elif summary.ok == 0 %}
+    {% set first_error = (summary.pieces | selectattr("ok", "equalto", false) | list | first) %}
+    <p role="alert" class="error">
+      ✗ Sync del cycle falló completamente ({{ summary.failed }}/{{ summary.total }}).
+      {% if first_error %}<br>Primer error: <code>{{ first_error.error }}</code>{% endif %}
+    </p>
+  {% else %}
+    <p role="alert" class="warning">
+      ⚠ Sync parcial: {{ summary.ok }}/{{ summary.total }} OK, {{ summary.failed }} fallaron.
+    </p>
+    <details>
+      <summary>Ver fallos</summary>
+      <ul>
+        {% for r in summary.pieces %}{% if not r.ok %}
+        <li>Piece #{{ r.piece_id }}: <code>{{ r.error }}</code></li>
+        {% endif %}{% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+{% endif %}
