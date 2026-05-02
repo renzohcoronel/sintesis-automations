@@ -41,8 +41,8 @@ The flow:
 2. Calls Grid Planner (LLM) → 15-30 `ContentPiece` skeletons (`date`, `platform`, `pillar`, `format`, `theme`).
 3. For each skeleton, calls Copy Generator (LLM) → fills `copy`, `cta`, `hashtags`, `design_notes`.
 4. Each generated piece passes through Brand Compliance + Format validators (pure Python, **not** prompts).
-5. On violations, retries the Copy Generator with feedback up to 2 times. Pieces still violating after 2 retries land in `requires_manual_review`.
-6. Persists a `ContentCycle` row and emits a `cycle_generated` log line; writing the grid to Notion DB Grilla as `borrador_ia` is the next concrete step (the `NotionDatabases.create_content_piece` helper exists, just not wired into the orchestrator yet).
+5. On violations, retries the Copy Generator with feedback up to 2 times. Pieces still violating after 2 retries land in `requiere_revision_manual` (status string is Spanish to match the rest of the schema).
+6. Persists a `ContentCycle` row, **and persists each `ContentPiece` in its own commit** (commit-per-piece — partial-write safe). Persists every agent input/output as an `AgentMessage` row (system + user + response + metrics) for the timeline. At the end aggregates `tokens_used` + `cost_usd` from `agent_messages` and writes them on the `agent_runs` row. The grid landing in Notion DB Grilla as `borrador_ia` is still pending (`NotionDatabases.create_content_piece` exists but is not wired in).
 
 ### Cross-platform prompts vs Meta-only validator
 
@@ -68,9 +68,39 @@ Imports are always absolute from `app` (never `from ..config`).
 
 ### Persistence
 
-- SQLite via SQLAlchemy 2.0 `Mapped[T]` style. Sync sessions. Single Alembic baseline migration. Schema: `clients`, `okrs`, `content_cycles`, `agent_runs`.
+- SQLite via SQLAlchemy 2.0 `Mapped[T]` style. Sync sessions. Two Alembic migrations (baseline + `add_content_pieces_and_agent_messages`). Schema: `clients`, `okrs`, `content_cycles`, `agent_runs`, `content_pieces`, `agent_messages`.
+- `app/db/models/__init__.py` is **load-bearing**: every model must be imported there or `alembic revision --autogenerate` will produce empty migrations.
 - LanceDB at `./data/lancedb/` stores Brand Vault chunks for semantic retrieval (`app/knowledge/`).
 - Adding a new client requires no code change — only env vars (none required for Notion-only flow), a Brand Vault file, and `POST /api/clients/`.
+
+### UI administrativa custom (Fase 1)
+
+A FastAPI-served HTML UI lives under `app/api/routes/ui/` and `app/templates/`. Stack: Jinja2 with explicit `Environment(autoescape=True)` (configured in `app/api/deps.py`), HTMX 1.9.12 + Pico.css 2.0.6 vendored under `app/static/vendor/`. **No SPA, no Node, no build step.**
+
+The UI exposes:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | Dashboard: clients with cycle / pending-piece counts |
+| GET | `/clients/{slug}` | Cycles per client + manual-trigger form |
+| GET | `/clients/{slug}/cycles/{id}` | Pieces table + recent runs panel |
+| GET | `/pieces/{id}` | Piece detail; HITL forms when status == `requiere_revision_manual` |
+| POST | `/pieces/{id}/approve-override` | Approve a piece despite violations (reason 20-500 chars; status → `aprobado_con_override`) |
+| POST | `/pieces/{id}/edit` | Edit copy/cta/hashtags/design_notes; re-runs validators; status → `borrador_ia` if clean, stays `requiere_revision_manual` otherwise |
+| POST | `/clients/{slug}/generate` | Trigger a cycle via BackgroundTask (HTMX) |
+| GET | `/api/runs/{run_id}/status?slug={slug}` | Polling partial; `slug` is required for IDOR-safety |
+| GET | `/runs/{run_id}/timeline` | Per-message timeline of an agent_run |
+
+**Security model.** No auth, no RBAC, no CSRF token. The defense is the bind: `python -m app.main` forces `host=127.0.0.1`. Setting `ALLOW_NON_LOOPBACK=1` is the only escape hatch and is documented as a footgun until Phase 2 ships single-user auth.
+
+**HITL invariants.**
+- Only `requiere_revision_manual` pieces can be edited or override-approved. Other statuses → 409.
+- `manual_override_reason` (and `overridden_violations` snapshot) is persisted for audit; `validators_rules_hash` is reserved (column added) but **NOT computed yet** — that drift-warning belongs to Phase 2.
+- Edit re-runs `validate_brand_compliance` + `validate_format` synchronously; pieces that become clean transition to `borrador_ia`, others keep `requiere_revision_manual` with the new violations list and the form pre-filled.
+
+**Concurrency model.**
+- The trigger inserts the `agent_run` row synchronously (so the first poll always finds it), then dispatches `_run_strategy_in_background` which opens its own `SessionLocal()` (the request session is closed when the handler returns).
+- A second trigger for the same client returns 409 if there is a `running` run with `started_at > NOW() - 30min`. The cutoff prevents stuck rows (silent crashes) from locking new runs forever.
 
 ### Prompts as data
 
@@ -92,9 +122,10 @@ Every agent execution writes a row to `agent_runs` (`client_id`, `agent_name`, `
 
 ### Hard rules (in code, not prompts)
 
-1. No agent publishes content without human approval recorded in Notion (grid lands as `borrador_ia`).
+1. No agent publishes content without human approval recorded in Notion / through the HITL UI (pieces land as `borrador_ia` or — when overridden — `aprobado_con_override`).
 2. Every output sent to Notion passes through Pydantic schema validation first.
-3. Every `ContentPiece` passes Brand Compliance + Format validators before being included in the cycle output. After 2 failed retries it is moved to `requires_manual_review`.
+3. Every `ContentPiece` passes Brand Compliance + Format validators before being included in the cycle output. After 2 failed retries it is moved to `requiere_revision_manual`. From the UI it can be edited (re-validated) or approved with a 20-500 char reason.
+4. `app/main.py`'s `__main__` block hardcodes `host=127.0.0.1`. The UI has no auth — never expose the server beyond loopback unless Phase 2 auth has shipped.
 
 ## Conventions
 
@@ -108,13 +139,14 @@ Every agent execution writes a row to `agent_runs` (`client_id`, `agent_name`, `
 
 What you can rely on existing in the code right now:
 
-- **Single content pipeline**: Strategy Coordinator → Grid Planner → Copy Generator → validators (Brand Compliance + Format), with up to 2 retries per piece, manual-review fallback, and `agent_runs` persistence.
+- **Single content pipeline**: Strategy Coordinator → Grid Planner → Copy Generator → validators (Brand Compliance + Format), with up to 2 retries per piece, manual-review fallback. Each `ContentPiece` persists in its own commit (partial-write safe). Each agent invocation persists as an `AgentMessage` (system + user + response + tokens + cost) for the timeline. Run-level `tokens_used` and `cost_usd` aggregated and written on `agent_runs` at close.
 - **Per-client Brand Vault**: parsed from `brand_vaults/{slug}.md` and indexed into LanceDB. Retrieval available to Copy Generator via the `get_brand_vault_context` tool.
 - **Notion service** with rate-limited client (`app/services/notion/client.py`) and typed helpers for Clients DB, Content Grid DB, Trends DB, Commercial Dates DB (`app/services/notion/databases.py`).
 - **Meta-only client validator** at creation time (`active_platforms` ⊆ `{instagram, facebook}`), enforced via Pydantic.
-- **Single biweekly cron** (`biweekly_cycle_generation`, days 1 & 16 at 07:00) plus a matching manual trigger endpoint.
+- **Single biweekly cron** (`biweekly_cycle_generation`, days 1 & 16 at 07:00) plus a matching manual trigger endpoint, both routed through the shared `create_agent_run_for_strategy` helper.
+- **HITL UI** (Fase 1) at `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/pieces/{id}` (incl. POST handlers for `approve-override` + `edit`), `/runs/{id}/timeline`, plus a manual trigger with HTMX polling (`POST /clients/{slug}/generate` + `GET /api/runs/{run_id}/status?slug=...`).
 - **`/health/detailed`** that reports Notion + DB integration status without failing the request.
-- **Single baseline Alembic migration** with 4 tables: `clients`, `okrs`, `content_cycles`, `agent_runs`.
+- **Two Alembic migrations** with 6 tables: `clients`, `okrs`, `content_cycles`, `agent_runs`, `content_pieces`, `agent_messages`.
 
 ## Roadmap (not implemented)
 
@@ -144,21 +176,22 @@ The following capabilities are **not** in the codebase today. Plan accordingly �
 - **RBAC and strict multi-tenancy**.
 - **Immutable audit log** (today `agent_runs` is mutable).
 - **Automated evals** of agents (golden corpus + LLM-as-judge over outputs).
-- **Custom UI** (today AgentOS UI is the assumed front-end).
+- **Auth single-user, prompt editor, brand-vault editor, Notion sync of the grid**: Phase 2.
 
 ## Recent scope and schema modifications
 
 Use this as the source of truth when in doubt — the older `docs/01-` through `docs/07-` files describe a larger system that no longer matches the code:
 
 - **Meta-only at the client boundary.** `active_platforms` validates against `{instagram, facebook}` at creation. Anything else is rejected with HTTP 422 (`Value error, active_platforms solo acepta ['facebook', 'instagram']`).
-- **Live SQLite tables:** `clients`, `okrs`, `content_cycles`, `agent_runs`. No `platform_metrics`, no `creative_orders`, no `anomaly_alerts`. Single baseline migration.
+- **Live SQLite tables:** `clients`, `okrs`, `content_cycles`, `agent_runs`, `content_pieces`, `agent_messages`. No `platform_metrics`, no `creative_orders`, no `anomaly_alerts`.
 - **External services in `app/services/`:** only `notion/`. No Meta, Google Ads, GA4, or Slack clients exist in the codebase.
-- **Notifications:** no human channel. `structlog` events to stdout and `agent_runs` rows are the only execution record.
+- **Notifications:** no human channel. `structlog` events to stdout, `agent_runs` rows, and `agent_messages` rows are the execution record.
 - **Prompts:** three files under `prompts/content/`. No `prompts/reporting/`.
-- **Routes:** `/health`, `/health/detailed`, `/api/clients/*`, `/api/triggers/generate-cycle/{slug}`. No `/api/triggers/extract|anomaly|diagnose|workflow`, no `/api/metrics/feedback-loop`.
+- **Routes:** `/health`, `/health/detailed`, `/api/clients/*`, `/api/triggers/generate-cycle/{slug}`, plus the UI: `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/pieces/{id}` (+ `POST /pieces/{id}/approve-override` and `/edit`), `/runs/{id}/timeline`, `POST /clients/{slug}/generate`, `GET /api/runs/{run_id}/status`.
 - **Cron:** one job (`biweekly_cycle_generation`). No daily/hourly/weekly/monthly jobs.
 - **No `tests/` directory and no `pytest` deps.** Verification is mypy + ruff + curl + logs.
 - **No `reports/` directory.** Monthly report generation is roadmap, not implementation.
+- **Bind 127.0.0.1 hardcoded** in `app/main.py:__main__`. Escape hatch: `ALLOW_NON_LOOPBACK=1`.
 
 <!-- dev-brain:start -->
 

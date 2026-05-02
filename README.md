@@ -21,6 +21,8 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1
 
 ## Endpoints
 
+### JSON API
+
 | Método | Path | Descripción |
 |---|---|---|
 | GET | `/health` | Health básico |
@@ -29,6 +31,22 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1
 | GET | `/api/clients/{slug}` | Detalle de cliente |
 | POST | `/api/clients/` | Crear cliente |
 | POST | `/api/triggers/generate-cycle/{slug}` | Generar grilla quincenal |
+
+### UI administrativa (Fase 1)
+
+| Método | Path | Descripción |
+|---|---|---|
+| GET | `/` | Dashboard: clientes activos con conteos |
+| GET | `/clients/{slug}` | Cycles del cliente + form de trigger manual |
+| GET | `/clients/{slug}/cycles/{id}` | Tabla de piezas + runs recientes |
+| GET | `/pieces/{id}` | Detalle de pieza (HITL) |
+| POST | `/pieces/{id}/approve-override` | Aprobar pese a violaciones (razón 20–500 chars) |
+| POST | `/pieces/{id}/edit` | Editar contenido y re-validar |
+| POST | `/clients/{slug}/generate` | Disparar cycle (BackgroundTask + HTMX polling) |
+| GET | `/api/runs/{run_id}/status?slug={slug}` | Polling partial del run |
+| GET | `/runs/{run_id}/timeline` | Timeline de mensajes entre agentes |
+
+La UI se sirve desde el mismo proceso `uvicorn`: Jinja2 + HTMX + Pico.css vendoreado en `app/static/vendor/`. **Sin auth, sin RBAC, sin CSRF**: la única defensa es el bind a `127.0.0.1` (forzado en `app/main.py:__main__`). El escape hatch es `ALLOW_NON_LOOPBACK=1`. Auth single-user llega en Fase 2.
 
 ## Cron schedules
 

@@ -5,7 +5,7 @@
 > To operate the brain, read `CLAUDE.md` in this directory.
 
 **Last updated:** 2026-05-02
-**Total nodes:** 0 sessions · 12 components
+**Total nodes:** 0 sessions · 13 components
 
 ---
 
@@ -55,3 +55,4 @@
 - [[components/services-notion]] — `app/services/notion` — Notion SDK wrapper with rate-limit + backoff, typed DB helpers, property parsers — `inferred`
 - [[components/tools]] — `app/tools` — Agno tool adapters (today: `get_brand_vault_context`) — `inferred`
 - [[components/validators]] — `app/validators` — deterministic Brand Compliance + Format + naming validators (the hard rules live here) — `inferred`
+- [[components/web]] — `app/api/routes/ui` + `app/templates` + `app/static` — UI administrativa custom (Jinja2 + HTMX + Pico) con HITL sobre piezas y timeline de runs — `inferred`
