@@ -26,3 +26,5 @@
 ## [2026-05-02 10:55] document | services-notion
 ## [2026-05-02 10:55] document | tools
 ## [2026-05-02 10:55] document | validators
+
+## [2026-05-02 13:27] ingest | ui-admin-fase1 [+5 quirks, 4 component edits]

@@ -5,7 +5,7 @@
 > To operate the brain, read `CLAUDE.md` in this directory.
 
 **Last updated:** 2026-05-02
-**Total nodes:** 0 sessions · 13 components
+**Total nodes:** 1 session · 13 components
 
 ---
 
@@ -17,7 +17,7 @@
 
 ### api
 
-*(empty)*
+- [[sessions/2026-05-02-ui-admin-fase1]] — UI administrativa custom Fase 1: HITL + timeline + commit-per-piece + AgentMessage rows + BackgroundTask con sesión propia.
 
 ### db
 
