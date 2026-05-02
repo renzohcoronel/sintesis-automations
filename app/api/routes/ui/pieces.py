@@ -18,6 +18,7 @@ from app.schemas.content_piece import ContentPiece as ContentPieceSchema
 from app.schemas.piece_actions import EditRequest, OverrideRequest
 from app.validators.brand_compliance import validate_brand_compliance
 from app.validators.format_validator import validate_format
+from app.validators.rules_hash import compute_rules_hash
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -46,6 +47,14 @@ def _load_brand_rules(client_slug: str) -> BrandRules:
     return BrandRules()
 
 
+def _rules_hash_drift(piece: ContentPiece, client: Client | None) -> bool:
+    """True si las reglas actuales difieren del hash persistido al validar/aprobar."""
+    if not piece.validators_rules_hash or client is None:
+        return False
+    current = compute_rules_hash(_load_brand_rules(client.slug), piece.platform)
+    return current != piece.validators_rules_hash
+
+
 def _render_detail(
     request: Request,
     piece: ContentPiece,
@@ -64,6 +73,7 @@ def _render_detail(
             "piece": piece,
             "edit_values": edit_values,
             "edit_error": edit_error,
+            "rules_hash_drift": _rules_hash_drift(piece, client),
         },
     )
 
@@ -107,11 +117,15 @@ def approve_override(
             edit_error=f"Razón inválida: {_first_error_message(exc)}",
         )
 
+    if client is None:
+        raise HTTPException(status_code=404, detail="Cliente del cycle no existe")
+    current_hash = compute_rules_hash(_load_brand_rules(client.slug), piece.platform)
     updated = content_piece_repo.approve_with_override(
         db,
         piece_id,
         reason=validated.reason,
         current_violations=list(piece.violations or []),
+        validators_rules_hash=current_hash,
     )
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Piece {piece_id} no encontrada")
@@ -188,6 +202,7 @@ def edit_piece(
     format_violations = validate_format(candidate, client_slug=client.slug).violations
     new_violations = brand_violations + format_violations
     new_status = "borrador_ia" if not new_violations else "requiere_revision_manual"
+    new_rules_hash = compute_rules_hash(brand_rules, piece.platform)
 
     updated = content_piece_repo.update_fields_and_revalidate(
         db,
@@ -198,6 +213,7 @@ def edit_piece(
         design_notes=validated.design_notes,
         new_violations=new_violations,
         new_status=new_status,
+        validators_rules_hash=new_rules_hash,
     )
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Piece {piece_id} no encontrada")

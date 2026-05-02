@@ -33,6 +33,7 @@ from app.schemas.content_piece import ContentPiece, CycleOutput
 from app.validators.brand_compliance import validate_brand_compliance
 from app.validators.format_validator import validate_format
 from app.validators.naming_parser import build as build_naming
+from app.validators.rules_hash import compute_rules_hash
 
 logger = get_logger(__name__)
 
@@ -188,6 +189,7 @@ async def run_strategy_coordinator(
                 brand_rules=brand_rules,
             )
             piece_status = "requiere_revision_manual" if residual else "borrador_ia"
+            piece_rules_hash = compute_rules_hash(brand_rules, str(final.platform))
             content_piece_repo.create(
                 db,
                 cycle_id=cycle.id,
@@ -203,6 +205,7 @@ async def run_strategy_coordinator(
                 design_notes=final.design_notes,
                 status=piece_status,
                 violations=residual,
+                validators_rules_hash=piece_rules_hash,
             )
             logger.info(
                 "piece_persisted",

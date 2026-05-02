@@ -26,6 +26,7 @@ def create(
     design_notes: str | None,
     status: str,
     violations: list[str],
+    validators_rules_hash: str | None = None,
 ) -> ContentPiece:
     piece = ContentPiece(
         cycle_id=cycle_id,
@@ -41,6 +42,7 @@ def create(
         design_notes=design_notes,
         status=status,
         violations=list(violations),
+        validators_rules_hash=validators_rules_hash,
     )
     db.add(piece)
     db.commit()
@@ -67,6 +69,7 @@ def approve_with_override(
     *,
     reason: str,
     current_violations: list[str],
+    validators_rules_hash: str | None = None,
 ) -> ContentPiece | None:
     piece = db.get(ContentPiece, piece_id)
     if piece is None:
@@ -74,6 +77,8 @@ def approve_with_override(
     piece.status = "aprobado_con_override"
     piece.manual_override_reason = reason
     piece.overridden_violations = list(current_violations)
+    if validators_rules_hash is not None:
+        piece.validators_rules_hash = validators_rules_hash
     db.commit()
     db.refresh(piece)
     return piece
@@ -89,6 +94,7 @@ def update_fields_and_revalidate(
     design_notes: str | None,
     new_violations: list[str],
     new_status: str,
+    validators_rules_hash: str | None = None,
 ) -> ContentPiece | None:
     piece = db.get(ContentPiece, piece_id)
     if piece is None:
@@ -99,6 +105,8 @@ def update_fields_and_revalidate(
     piece.design_notes = design_notes
     piece.violations = list(new_violations)
     piece.status = new_status
+    if validators_rules_hash is not None:
+        piece.validators_rules_hash = validators_rules_hash
     db.commit()
     db.refresh(piece)
     return piece

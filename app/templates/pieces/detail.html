@@ -39,6 +39,20 @@
       <ul>{% for v in piece.overridden_violations %}<li>{{ v }}</li>{% endfor %}</ul>
     </details>
     {% endif %}
+    {% if rules_hash_drift %}
+    <p role="alert" class="warning">
+      ⚠ Las reglas de validación cambiaron desde que se aprobó este override.
+      Las violaciones actuales podrían diferir del snapshot guardado. Una nueva
+      revalidación puede arrojar un resultado distinto.
+    </p>
+    {% endif %}
+  </section>
+  {% elif rules_hash_drift %}
+  <section>
+    <p role="alert" class="warning">
+      ⚠ Las reglas de validación cambiaron desde que se generó esta pieza.
+      Las violaciones mostradas pueden estar desactualizadas.
+    </p>
   </section>
   {% endif %}
 

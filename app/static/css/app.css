@@ -1,1 +1,28 @@
 /* Estilos custom de la UI administrativa. */
+
+.error {
+  color: var(--pico-color-red-550, #c0392b);
+  font-weight: 600;
+}
+
+.warning {
+  color: var(--pico-color-amber-700, #92400e);
+  background: var(--pico-color-amber-100, #fef3c7);
+  border-left: 4px solid var(--pico-color-amber-500, #f59e0b);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+  border-radius: 4px;
+}
+
+.success {
+  color: var(--pico-color-green-700, #065f46);
+  background: var(--pico-color-green-100, #d1fae5);
+  border-left: 4px solid var(--pico-color-green-500, #10b981);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+  border-radius: 4px;
+}
+
+.muted {
+  color: var(--pico-muted-color, #6b7280);
+}
