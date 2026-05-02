@@ -1,0 +1,42 @@
+{# Partial polling-eable. Re-renderiza cada 2s vía hx-trigger=load delay:2s. #}
+{% set status = state.status %}
+{% set elapsed = state.elapsed_seconds %}
+<article
+  id="run-poll-{{ run_id }}"
+  {% if status == 'running' %}
+  hx-get="/api/runs/{{ run_id }}/status?slug={{ client_slug }}"
+  hx-trigger="load delay:2s"
+  hx-swap="outerHTML"
+  hx-target="this"
+  {% elif status == 'success' %}
+  hx-get="/clients/{{ client_slug }}/cycles/{{ state.cycle_id }}"
+  hx-trigger="load delay:1s"
+  hx-target="body"
+  hx-swap="innerHTML"
+  hx-push-url="true"
+  {% endif %}
+>
+  <header>
+    <strong>Run #{{ run_id }}</strong>
+    <small> · {{ elapsed }}s</small>
+  </header>
+  {% if status == 'running' %}
+    {% if elapsed < 30 %}
+      <p aria-busy="true">Iniciando run…</p>
+    {% elif elapsed < 120 %}
+      <p aria-busy="true">Generando piezas…</p>
+    {% else %}
+      <p aria-busy="true">Esto está tomando más de lo esperado…</p>
+    {% endif %}
+  {% elif status == 'success' %}
+    <p><strong>Listo.</strong> Redirigiendo al cycle…</p>
+  {% elif status == 'failed' %}
+    <p><strong>Run fallado.</strong>
+      {% if state.error_message %}<br><small>{{ state.error_message }}</small>{% endif %}
+    </p>
+    <a href="/runs/{{ run_id }}/timeline">Ver timeline</a>
+  {% elif status == 'stuck' %}
+    <p><strong>Run posiblemente colgado.</strong> Pasaron más de 10 min sin terminar.</p>
+    <a href="/runs/{{ run_id }}/timeline">Ver timeline</a>
+  {% endif %}
+</article>
