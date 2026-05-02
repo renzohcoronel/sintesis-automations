@@ -1,0 +1,10 @@
+<nav>
+  <ul>
+    <li><strong><a href="/">Agno Marketing · Admin</a></strong></li>
+  </ul>
+  {% if current_client %}
+  <ul>
+    <li><a href="/clients/{{ current_client.slug }}">{{ current_client.name }}</a></li>
+  </ul>
+  {% endif %}
+</nav>

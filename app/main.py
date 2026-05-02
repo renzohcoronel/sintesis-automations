@@ -1,0 +1,69 @@
+"""Bootstrap de la app FastAPI.
+
+La app expone:
+- /health, /health/detailed
+- /api/clients/*
+- /api/triggers/generate-cycle/{slug}
+- UI administrativa custom en /, /clients/{slug}, /pieces/{id}, /runs/{id}/timeline
+y arranca el scheduler con el job quincenal de generación de grilla.
+
+El servidor se bindea SIEMPRE a 127.0.0.1 cuando se invoca como `python -m app.main`.
+Para exponerlo en otra interfaz, setear `ALLOW_NON_LOOPBACK=1` (escape hatch documentado;
+no usar fuera de Fase 2 con auth).
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from app.api.routes import clients, health, triggers
+from app.config import settings
+from app.core.logging import get_logger, setup_logging
+from app.jobs.scheduler import setup_scheduler, shutdown_scheduler
+
+setup_logging(settings.LOG_LEVEL)
+logger = get_logger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    setup_scheduler()
+    try:
+        yield
+    finally:
+        shutdown_scheduler()
+
+
+app = FastAPI(
+    title="Agno Marketing",
+    description="Sistema multi-agente para generación de contenido en agencia de marketing",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+app.include_router(health.router)
+app.include_router(clients.router, prefix="/api/clients", tags=["clients"])
+app.include_router(triggers.router, prefix="/api/triggers", tags=["triggers"])
+
+# UI administrativa custom (Fase 1) — los routers se montan en Unit 3 y 5.
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    host = "127.0.0.1"
+    if os.getenv("ALLOW_NON_LOOPBACK") == "1":
+        host = os.getenv("BIND_HOST", "127.0.0.1")
+        logger.warning(
+            "non_loopback_bind_enabled",
+            host=host,
+            reason="ALLOW_NON_LOOPBACK=1 set; auth requerido en Fase 2",
+        )
+    uvicorn.run(app, host=host, port=8000)
