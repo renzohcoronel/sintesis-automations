@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ current_client.name }} · Cycles{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li>{{ current_client.name }}</li>
+  </ul>
+</nav>
+
+<header>
+  <h1>{{ current_client.name }}</h1>
+  <p><small>Slug: <code>{{ current_client.slug }}</code> · Plataformas: {{ current_client.active_platforms | join(", ") }}</small></p>
+</header>
+
+<section>
+  <h2>Generar nueva grilla</h2>
+  <form
+    hx-post="/clients/{{ current_client.slug }}/generate"
+    hx-target="#run-status"
+    hx-swap="innerHTML"
+  >
+    <label for="weekly_trends_json">
+      Tendencias semanales (JSON, opcional)
+      <small>Lista de objetos <code>{"keyword": "...", "description": "..."}</code></small>
+    </label>
+    <textarea
+      id="weekly_trends_json"
+      name="weekly_trends_json"
+      rows="4"
+      placeholder='[{"keyword":"jordan retro","description":"high engagement"}]'
+    ></textarea>
+    <button type="submit">Generar grilla ahora</button>
+  </form>
+  <div id="run-status"></div>
+</section>
+
+<section>
+  <h2>Cycles</h2>
+  {% if rows %}
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Generado</th>
+        <th scope="col">Rango</th>
+        <th scope="col">Status</th>
+        <th scope="col">Piezas</th>
+        <th scope="col">Pendientes</th>
+        <th scope="col"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.cycle.generated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td>{{ row.cycle.cycle_start }} → {{ row.cycle.cycle_end }}</td>
+        <td>{{ row.cycle.status }}</td>
+        <td>{{ row.total }}</td>
+        <td>
+          {% if row.manual_review %}<strong>{{ row.manual_review }}</strong>{% else %}0{% endif %}
+        </td>
+        <td><a href="/clients/{{ current_client.slug }}/cycles/{{ row.cycle.id }}">Ver</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <article>
+    <p>Aún no se generó ninguna grilla. Usá el formulario de arriba para disparar el primer ciclo.</p>
+  </article>
+  {% endif %}
+</section>
+{% endblock %}

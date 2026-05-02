@@ -1,0 +1,23 @@
+{# Form de aprobación con override: razón obligatoria 20-500 chars. #}
+<section>
+  <h3>Aprobar con override</h3>
+  <p><small>Acepta la pieza pese a las violaciones. Razón obligatoria entre 20 y 500 caracteres.</small></p>
+  <form
+    id="approve-form-{{ piece.id }}"
+    hx-post="/pieces/{{ piece.id }}/approve-override"
+    hx-target="#piece-{{ piece.id }}"
+    hx-swap="outerHTML"
+  >
+    <label for="reason-{{ piece.id }}">Razón
+      <textarea
+        id="reason-{{ piece.id }}"
+        name="reason"
+        rows="3"
+        minlength="20"
+        maxlength="500"
+        required
+      ></textarea>
+    </label>
+    <button type="submit">Aprobar con override</button>
+  </form>
+</section>

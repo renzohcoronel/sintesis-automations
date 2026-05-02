@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Pieza #{{ piece.id }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    {% if current_client %}
+    <li><a href="/clients/{{ current_client.slug }}">{{ current_client.name }}</a></li>
+    <li><a href="/clients/{{ current_client.slug }}/cycles/{{ cycle.id }}">Cycle {{ cycle.id }}</a></li>
+    {% endif %}
+    <li>Pieza {{ piece.id }}</li>
+  </ul>
+</nav>
+
+<article id="piece-{{ piece.id }}">
+  <header>
+    <h1>{{ piece.theme }}</h1>
+    <p>
+      {% with status=piece.status %}{% include "_components/status_badge.html" %}{% endwith %}
+      · {{ piece.platform }} · {{ piece.format }} · {{ piece.pillar }} · {{ piece.date }}
+    </p>
+    {% if piece.title %}<p><small><code>{{ piece.title }}</code></small></p>{% endif %}
+  </header>
+
+  {% if piece.violations %}
+  <section>
+    <h3>Violaciones de validators</h3>
+    <ul>{% for v in piece.violations %}<li>{{ v }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if piece.manual_override_reason %}
+  <section>
+    <h3>Override aprobado</h3>
+    <blockquote>{{ piece.manual_override_reason }}</blockquote>
+    {% if piece.overridden_violations %}
+    <details>
+      <summary>Violaciones snapshot al momento del override</summary>
+      <ul>{% for v in piece.overridden_violations %}<li>{{ v }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section>
+    <h3>Contenido</h3>
+    <p><strong>Copy:</strong></p>
+    <pre>{{ piece.copy or "(sin copy)" }}</pre>
+    <p><strong>CTA:</strong> {{ piece.cta or "—" }}</p>
+    <p><strong>Hashtags:</strong> {{ piece.hashtags | join(" ") if piece.hashtags else "—" }}</p>
+    <p><strong>Design notes:</strong></p>
+    <pre>{{ piece.design_notes or "—" }}</pre>
+  </section>
+
+  {% if piece.status == "requiere_revision_manual" %}
+  {% include "pieces/_edit_form.html" %}
+  {% include "pieces/_override_form.html" %}
+  {% elif edit_error %}
+  <section><p class="error">{{ edit_error }}</p></section>
+  {% endif %}
+</article>
+{% endblock %}

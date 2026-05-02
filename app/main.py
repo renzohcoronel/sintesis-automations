@@ -22,6 +22,11 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import clients, health, triggers
+from app.api.routes.ui import clients as ui_clients
+from app.api.routes.ui import cycles as ui_cycles
+from app.api.routes.ui import dashboard as ui_dashboard
+from app.api.routes.ui import pieces as ui_pieces
+from app.api.routes.ui import runs as ui_runs
 from app.config import settings
 from app.core.logging import get_logger, setup_logging
 from app.jobs.scheduler import setup_scheduler, shutdown_scheduler
@@ -52,7 +57,12 @@ app.include_router(health.router)
 app.include_router(clients.router, prefix="/api/clients", tags=["clients"])
 app.include_router(triggers.router, prefix="/api/triggers", tags=["triggers"])
 
-# UI administrativa custom (Fase 1) — los routers se montan en Unit 3 y 5.
+# UI administrativa custom (Fase 1).
+app.include_router(ui_dashboard.router, tags=["ui"])
+app.include_router(ui_clients.router, tags=["ui"])
+app.include_router(ui_cycles.router, tags=["ui"])
+app.include_router(ui_pieces.router, tags=["ui"])
+app.include_router(ui_runs.router, tags=["ui"])
 
 
 if __name__ == "__main__":

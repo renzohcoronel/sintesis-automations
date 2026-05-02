@@ -1,0 +1,20 @@
+{# Mapa de PieceStatus a tokens visuales de Pico (data-pico-color). #}
+{% set status_class = {
+  "borrador_ia": "success",
+  "en_revision": "default",
+  "aprobado": "success",
+  "aprobado_con_override": "warning",
+  "programado": "default",
+  "publicado": "success",
+  "requiere_revision_manual": "error",
+}.get(status, "default") %}
+{% set status_label = {
+  "borrador_ia": "Borrador IA",
+  "en_revision": "En revisión",
+  "aprobado": "Aprobado",
+  "aprobado_con_override": "Aprobado (override)",
+  "programado": "Programado",
+  "publicado": "Publicado",
+  "requiere_revision_manual": "Requiere revisión",
+}.get(status, status) %}
+<mark class="status-{{ status_class }}">{{ status_label }}</mark>

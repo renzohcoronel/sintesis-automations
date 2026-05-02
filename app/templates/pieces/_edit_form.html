@@ -1,0 +1,32 @@
+{# Form de edición HITL: re-validación al submit. Mantiene contenido entre intentos. #}
+<section>
+  <h3>Editar manualmente</h3>
+  {% if edit_error %}
+  <p class="error" role="alert"><strong>{{ edit_error }}</strong></p>
+  {% endif %}
+  <form
+    id="edit-form-{{ piece.id }}"
+    hx-post="/pieces/{{ piece.id }}/edit"
+    hx-target="#piece-{{ piece.id }}"
+    hx-swap="outerHTML"
+  >
+    <label for="copy-{{ piece.id }}">Copy
+      <textarea id="copy-{{ piece.id }}" name="copy" rows="6">{{ (edit_values.copy if edit_values else piece.copy) or "" }}</textarea>
+    </label>
+    <label for="cta-{{ piece.id }}">CTA
+      <input id="cta-{{ piece.id }}" name="cta" type="text" value="{{ (edit_values.cta if edit_values else piece.cta) or '' }}">
+    </label>
+    <label for="hashtags-{{ piece.id }}">Hashtags <small>(separados por coma)</small>
+      <input
+        id="hashtags-{{ piece.id }}"
+        name="hashtags"
+        type="text"
+        value="{{ (edit_values.hashtags if edit_values else (piece.hashtags | join(', '))) or '' }}"
+      >
+    </label>
+    <label for="design-{{ piece.id }}">Design notes
+      <textarea id="design-{{ piece.id }}" name="design_notes" rows="3">{{ (edit_values.design_notes if edit_values else piece.design_notes) or "" }}</textarea>
+    </label>
+    <button type="submit">Guardar y revalidar</button>
+  </form>
+</section>

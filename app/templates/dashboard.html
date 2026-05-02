@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Agno Marketing{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+{% if rows %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Cliente</th>
+      <th scope="col">Plataformas</th>
+      <th scope="col">Cycles</th>
+      <th scope="col">Piezas pendientes</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td><a href="/clients/{{ row.client.slug }}">{{ row.client.name }}</a></td>
+      <td>{{ row.client.active_platforms | join(", ") }}</td>
+      <td>{{ row.cycles_count }}</td>
+      <td>
+        {% if row.manual_review_count %}
+        <strong>{{ row.manual_review_count }}</strong>
+        {% else %}
+        0
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<article>
+  <p>No hay clientes activos.</p>
+  <p><small>Para crear uno: <code>curl -X POST http://127.0.0.1:8000/api/clients/ -H "Content-Type: application/json" -d '...'</code></small></p>
+</article>
+{% endif %}
+{% endblock %}

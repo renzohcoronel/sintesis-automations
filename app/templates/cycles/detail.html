@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Cycle {{ cycle.id }} · {{ current_client.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li><a href="/clients/{{ current_client.slug }}">{{ current_client.name }}</a></li>
+    <li>Cycle {{ cycle.id }}</li>
+  </ul>
+</nav>
+
+<header>
+  <h1>Cycle #{{ cycle.id }}</h1>
+  <p>
+    {{ cycle.cycle_start }} → {{ cycle.cycle_end }} · status <strong>{{ cycle.status }}</strong>
+    · generado {{ cycle.generated_at.strftime("%Y-%m-%d %H:%M") }}
+  </p>
+</header>
+
+{% if recent_runs %}
+<details>
+  <summary>Runs recientes ({{ recent_runs | length }})</summary>
+  <table>
+    <thead><tr><th>Run</th><th>Status</th><th>Inicio</th><th>Tokens</th><th>Costo</th><th></th></tr></thead>
+    <tbody>
+      {% for run in recent_runs %}
+      <tr>
+        <td>#{{ run.id }}</td>
+        <td>{{ run.status }}</td>
+        <td>{{ run.started_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td>{{ run.tokens_used or "—" }}</td>
+        <td>{% if run.cost_usd %}${{ "%.4f" | format(run.cost_usd) }}{% else %}—{% endif %}</td>
+        <td><a href="/runs/{{ run.id }}/timeline">Timeline</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endif %}
+
+<section>
+  <h2>Piezas ({{ pieces | length }})</h2>
+  {% if pieces %}
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Plataforma</th>
+        <th>Pilar</th>
+        <th>Formato</th>
+        <th>Tema</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for piece in pieces %}
+      <tr>
+        <td>{{ piece.date }}</td>
+        <td>{{ piece.platform }}</td>
+        <td>{{ piece.pillar }}</td>
+        <td>{{ piece.format }}</td>
+        <td>{{ piece.theme }}</td>
+        <td>{% with status=piece.status %}{% include "_components/status_badge.html" %}{% endwith %}</td>
+        <td><a href="/pieces/{{ piece.id }}">Ver</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <article>
+    <p>Run sin piezas (posible crash mid-run).</p>
+    {% if recent_runs %}
+    <p><a href="/runs/{{ recent_runs[0].id }}/timeline">Ver timeline del último run</a></p>
+    {% endif %}
+  </article>
+  {% endif %}
+</section>
+{% endblock %}
