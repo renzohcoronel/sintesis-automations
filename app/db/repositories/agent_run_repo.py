@@ -1,0 +1,62 @@
+"""Repositorio de AgentRun."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.db.models.agent_run import AgentRun
+
+
+def create(
+    db: Session,
+    agent_name: str,
+    input_hash: str,
+    client_id: int | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> AgentRun:
+    run = AgentRun(
+        agent_name=agent_name,
+        client_id=client_id,
+        status="running",
+        input_hash=input_hash,
+        metadata_json=metadata or {},
+    )
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+def mark_finished(
+    db: Session,
+    run_id: int,
+    output_hash: str | None = None,
+    tokens_used: int | None = None,
+    cost_usd: float | None = None,
+) -> AgentRun | None:
+    run = db.get(AgentRun, run_id)
+    if run is None:
+        return None
+    run.status = "success"
+    run.finished_at = datetime.utcnow()
+    run.output_hash = output_hash
+    run.tokens_used = tokens_used
+    run.cost_usd = cost_usd
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+def mark_failed(db: Session, run_id: int, error_message: str) -> AgentRun | None:
+    run = db.get(AgentRun, run_id)
+    if run is None:
+        return None
+    run.status = "failed"
+    run.finished_at = datetime.utcnow()
+    run.error_message = error_message
+    db.commit()
+    db.refresh(run)
+    return run
