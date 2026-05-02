@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Brand Vault · {{ current_client.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li><a href="/clients/{{ current_client.slug }}">{{ current_client.name }}</a></li>
+    <li>Brand Vault</li>
+  </ul>
+</nav>
+
+<header>
+  <h1>Brand Vault — {{ current_client.name }}</h1>
+  <p class="muted">
+    Path: <code>brand_vaults/{{ current_client.slug }}.md</code> ·
+    Máx. {{ "%.0f" | format(max_bytes / 1024) }} KB.
+    Al guardar se re-indexa LanceDB en background; los runs en curso usan el snapshot del momento del start.
+  </p>
+</header>
+
+{% if form_error %}<p role="alert" class="error">{{ form_error }}</p>{% endif %}
+{% if success %}<p role="status" class="success">{{ success }}</p>{% endif %}
+
+{% if latest %}
+<article>
+  <header>
+    <strong>Última edición:</strong>
+    {% if latest.indexing_status == "ready" %}<mark class="success">indexado</mark>
+    {% elif latest.indexing_status == "indexing" %}<mark class="warning">indexando…</mark>
+    {% elif latest.indexing_status == "failed" %}<mark class="error">falló</mark>
+    {% else %}<mark>{{ latest.indexing_status }}</mark>
+    {% endif %}
+    · {{ latest.edited_at.strftime("%Y-%m-%d %H:%M:%S") }}
+    · {{ "%.1f" | format(latest.content_size_bytes / 1024) }} KB
+    {% if latest.chunks_indexed is not none %}· {{ latest.chunks_indexed }} chunks{% endif %}
+  </header>
+  {% if latest.indexing_error %}
+  <p class="error"><small>{{ latest.indexing_error }}</small></p>
+  {% endif %}
+</article>
+{% endif %}
+
+<form method="post" action="/clients/{{ current_client.slug }}/brand-vault">
+  <label for="content">
+    Contenido (Markdown)
+    <textarea
+      id="content"
+      name="content"
+      rows="30"
+      required
+      style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.85em;"
+    >{{ content }}</textarea>
+  </label>
+  <button type="submit">Guardar y reindexar</button>
+  <a role="button" class="secondary" href="/clients/{{ current_client.slug }}">Cancelar</a>
+</form>
+
+{% if history %}
+<section>
+  <h2>Historial</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Status</th>
+        <th>Tamaño</th>
+        <th>Chunks</th>
+        <th>Hash</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for edit in history %}
+      <tr>
+        <td>{{ edit.edited_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+        <td>
+          {% if edit.indexing_status == "ready" %}<mark class="success">ready</mark>
+          {% elif edit.indexing_status == "indexing" %}<mark class="warning">indexing</mark>
+          {% elif edit.indexing_status == "failed" %}<mark class="error">failed</mark>
+          {% else %}<mark>{{ edit.indexing_status }}</mark>
+          {% endif %}
+        </td>
+        <td>{{ "%.1f" | format(edit.content_size_bytes / 1024) }} KB</td>
+        <td>{{ edit.chunks_indexed if edit.chunks_indexed is not none else "—" }}</td>
+        <td><code>{{ edit.content_hash[:12] }}…</code></td>
+      </tr>
+      {% if edit.indexing_error %}
+      <tr><td colspan="5"><small class="error">{{ edit.indexing_error }}</small></td></tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

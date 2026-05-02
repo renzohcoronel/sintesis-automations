@@ -22,6 +22,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import clients, health, triggers
+from app.api.routes.ui import brand_vault as ui_brand_vault
 from app.api.routes.ui import clients as ui_clients
 from app.api.routes.ui import cycles as ui_cycles
 from app.api.routes.ui import dashboard as ui_dashboard
@@ -65,6 +66,7 @@ app.include_router(ui_cycles.router, tags=["ui"])
 app.include_router(ui_pieces.router, tags=["ui"])
 app.include_router(ui_runs.router, tags=["ui"])
 app.include_router(ui_triggers.router, tags=["ui"])
+app.include_router(ui_brand_vault.router, tags=["ui"])
 
 
 if __name__ == "__main__":

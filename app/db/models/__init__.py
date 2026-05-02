@@ -6,6 +6,7 @@ LOAD-BEARING: si un modelo no está importado aquí, `alembic revision
 
 from app.db.models.agent_message import AgentMessage
 from app.db.models.agent_run import AgentRun
+from app.db.models.brand_vault_edit import BrandVaultEdit
 from app.db.models.client import Client
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
@@ -15,6 +16,7 @@ __all__ = [
     "OKR",
     "AgentMessage",
     "AgentRun",
+    "BrandVaultEdit",
     "Client",
     "ContentCycle",
     "ContentPiece",
