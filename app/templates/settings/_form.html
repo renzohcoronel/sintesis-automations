@@ -15,49 +15,69 @@
     hx-target="#settings-form"
     hx-swap="outerHTML"
   >
+    {% for provider in providers %}
     <fieldset>
-      <legend><strong>API key de Anthropic</strong></legend>
+      <legend><strong>API key de {{ provider_labels[provider] }}</strong></legend>
       <p class="muted">
-        Actual: <code>{{ api_key_masked }}</code>
-        {% if last_save_at %}· última actualización: {{ last_save_at }} UTC{% endif %}
+        Actual: <code>{{ key_masks[provider] }}</code>
+        {% if key_last_saved[provider] %}· última actualización: {{ key_last_saved[provider] }} UTC{% endif %}
       </p>
-      <label for="api-key-input">
-        Nueva key (o dejar igual para no validar contra Anthropic)
+      <label for="api-key-{{ provider }}">
+        Nueva key (o dejar igual para no validar contra {{ provider_labels[provider] }})
         <input
-          id="api-key-input"
-          name="anthropic_api_key"
+          id="api-key-{{ provider }}"
+          name="{{ provider }}_api_key"
           type="password"
-          value="{{ api_key_value }}"
+          value="{{ key_values[provider] }}"
           autocomplete="off"
           spellcheck="false"
-          placeholder="sk-ant-..."
+          placeholder="{% if provider == 'anthropic' %}sk-ant-...{% elif provider == 'openrouter' %}sk-or-...{% else %}sk-...{% endif %}"
         >
       </label>
       <button
         type="button"
         class="secondary"
-        data-target="api-key-input"
+        data-target="api-key-{{ provider }}"
         onclick="(function(b){var i=document.getElementById(b.dataset.target);i.type=(i.type==='password'?'text':'password');b.textContent=(i.type==='password'?'Mostrar':'Ocultar');})(this)"
       >Mostrar</button>
       <label>
-        <input type="checkbox" name="confirm_clear" value="1">
-        Confirmo borrar la key (vaciar el campo arriba + tildar esta casilla = explicit clear; sin fallback al env)
+        <input type="checkbox" name="confirm_clear_{{ provider }}" value="1">
+        Confirmo borrar la key de {{ provider_labels[provider] }} (vaciar el campo arriba + tildar esta casilla = explicit clear; sin fallback al env)
       </label>
     </fieldset>
+    {% endfor %}
 
     <fieldset>
-      <legend><strong>Modelo por defecto</strong></legend>
+      <legend><strong>Provider y modelo activo</strong></legend>
       <p class="muted">
-        Actual resuelto: <code>{{ model_id_current }}</code>.
-        El env <code>AGENT_MODEL_*</code> sigue teniendo precedencia si está seteado.
+        Actual resuelto: <code>{{ provider_labels[provider_current] }}</code> /
+        <code>{{ model_id_current }}</code>.
+        El env <code>AGENT_MODEL_*</code> sigue teniendo precedencia si está seteado
+        (formato <code>provider:model</code> o solo <code>model</code> para Anthropic).
       </p>
-      <label for="model-select">
-        Modelo
-        <select id="model-select" name="default_model">
-          {% for m in model_options %}
-          <option value="{{ m }}" {% if m == model_id_selected %}selected{% endif %}>{{ m }}</option>
+      <label for="provider-select">
+        Provider
+        <select
+          id="provider-select"
+          name="default_provider"
+          hx-get="/settings/models"
+          hx-trigger="change"
+          hx-target="#model-select-container"
+          hx-swap="innerHTML"
+          hx-include="this"
+        >
+          {% for p in providers %}
+          <option value="{{ p }}" {% if p == provider_selected %}selected{% endif %}>
+            {{ provider_labels[p] }}
+          </option>
           {% endfor %}
         </select>
+      </label>
+      <label for="model-select">
+        Modelo
+        <div id="model-select-container">
+          {% include "settings/_model_select.html" %}
+        </div>
       </label>
     </fieldset>
 

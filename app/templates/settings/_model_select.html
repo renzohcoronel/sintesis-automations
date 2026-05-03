@@ -1,0 +1,10 @@
+{# Partial HTMX devuelto por GET /settings/models?provider=<p>. #}
+{# Reemplaza solo el contenedor del select de modelo cuando el operador #}
+{# cambia de provider en el form de /settings. #}
+<select id="model-select" name="default_model">
+  {% for entry in model_options %}
+  <option value="{{ entry.id }}" {% if entry.id == model_id_selected %}selected{% endif %}>
+    {{ entry.display_name }} ({{ entry.id }})
+  </option>
+  {% endfor %}
+</select>

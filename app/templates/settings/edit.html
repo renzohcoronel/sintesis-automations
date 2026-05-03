@@ -11,8 +11,10 @@
 <hgroup>
   <h1>Settings</h1>
   <p class="muted">
-    API key de Anthropic + modelo por defecto. Los cambios se persisten en SQLite y
-    se aplican al próximo run (los runs en curso usan el snapshot del momento del start).
+    API keys (Anthropic, OpenAI, OpenRouter) + provider y modelo por defecto.
+    Los cambios se persisten en SQLite y se aplican al próximo run (los runs en
+    curso usan el snapshot del momento del start). El env <code>AGENT_MODEL_*</code>
+    por agente sigue teniendo precedencia.
   </p>
 </hgroup>
 
