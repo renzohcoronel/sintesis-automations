@@ -142,7 +142,7 @@
   border-radius: 999px;
   font-size: 0.85em;
   font-weight: 600;
-  background: var(--pico-secondary-background);
+  background: var(--pico-code-background-color, #f3f5f7);
   border: 1px solid var(--pico-muted-border-color);
 }
 .chat-minimap__pill--blue   { border-color: #3b82f6; color: #1e40af; }
@@ -179,7 +179,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--pico-secondary-background);
+  background: var(--pico-code-background-color, #f3f5f7);
 }
 .chat-msg__body { min-width: 0; }
 .chat-msg__header {
@@ -199,7 +199,7 @@
 .chat-msg__content pre {
   margin: 0.5rem 0 0;
   padding: 0.6rem;
-  background: var(--pico-secondary-background);
+  background: var(--pico-code-background-color, #f3f5f7);
   border-radius: 6px;
   font-size: 0.82em;
   max-height: 32rem;
@@ -270,21 +270,24 @@
 .run-failure-card header { color: #991b1b; margin-bottom: 0.35rem; }
 .run-failure-card p { margin: 0.25rem 0; word-wrap: break-word; }
 
-/* Input/Output del agente: dos <details> dentro del bubble. */
+/* Input/Output/Raw del agente: <details> dentro del bubble. */
 .chat-msg__input,
-.chat-msg__content {
+.chat-msg__content,
+.chat-msg__raw {
   margin-top: 0.4rem;
 }
 .chat-msg__input summary,
-.chat-msg__content summary {
+.chat-msg__content summary,
+.chat-msg__raw summary {
   cursor: pointer;
   font-size: 0.9em;
 }
 .chat-msg__input pre,
-.chat-msg__content pre {
+.chat-msg__content pre,
+.chat-msg__raw pre {
   margin: 0.5rem 0 0;
   padding: 0.6rem;
-  background: var(--pico-secondary-background);
+  background: var(--pico-code-background-color, #f3f5f7);
   border-radius: 6px;
   font-size: 0.82em;
   max-height: 32rem;
@@ -299,4 +302,160 @@
   border-radius: 4px;
   font-size: 0.9em;
   color: #991b1b;
+}
+
+/* === Detalle de pieza ===
+   El copy es el contenido más importante: se renderiza como prosa legible
+   (no monospace, con wrap), no como bloque de log. CTA/Hashtags/Design en
+   bloques compactos abajo. */
+.piece-content {
+  margin-top: 1.5rem;
+}
+
+.piece-field {
+  margin: 0 0 1.25rem;
+  min-width: 0;
+}
+
+.piece-field__label {
+  display: block;
+  font-size: 1.05em;
+  font-weight: 700;
+  color: var(--pico-color, #373c44);
+  margin-bottom: 0.5rem;
+}
+
+.piece-field__value {
+  margin: 0;
+  font-size: 1em;
+  line-height: 1.5;
+}
+
+.piece-copy {
+  font-size: 1.05em;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  padding: 1rem 1.15rem;
+  background: var(--pico-card-background-color, #fff);
+  border: 1px solid var(--pico-muted-border-color, #e7eaf0);
+  border-left: 4px solid #3b82f6;
+  border-radius: 6px;
+  color: var(--pico-color, #373c44);
+}
+
+.piece-copy__meta {
+  margin: 0.4rem 0 0;
+  font-size: 0.85em;
+}
+
+.piece-design-notes {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  padding: 0.75rem 1rem;
+  background: var(--pico-code-background-color, #f3f5f7);
+  border-radius: 6px;
+  font-size: 0.95em;
+  line-height: 1.55;
+  color: var(--pico-color, #373c44);
+}
+
+.piece-field-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (max-width: 700px) {
+  .piece-field-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.piece-hashtags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.piece-hashtag {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.85em;
+  background: var(--pico-color-blue-100, #dbeafe);
+  color: var(--pico-color-blue-700, #1d4ed8);
+  border: 1px solid var(--pico-color-blue-300, #93c5fd);
+}
+
+/* Pager — usado por _components/pager.html en todos los listados.
+   Layout: controles (prev/status/next) a la izquierda, selector a la derecha.
+   En mobile colapsa a dos filas. */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--pico-muted-border-color, #e5e7eb);
+}
+
+.pager-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.pager-status {
+  font-size: 0.9em;
+}
+
+.pager-btn {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.85em;
+  margin: 0;
+}
+
+.pager-btn-disabled {
+  display: inline-block;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.85em;
+  color: var(--pico-muted-color, #9ca3af);
+  border: 1px solid var(--pico-muted-border-color, #e5e7eb);
+  border-radius: var(--pico-border-radius, 4px);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.pager-perpage {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.pager-perpage select {
+  margin: 0;
+  padding: 0.25rem 1.75rem 0.25rem 0.5rem;
+  font-size: 0.85em;
+  height: auto;
+  width: auto;
+}
+
+.pager-perpage label {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .pager {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pager-controls {
+    justify-content: space-between;
+  }
 }

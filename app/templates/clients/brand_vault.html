@@ -53,7 +53,7 @@
 
 {% if history %}
 <section>
-  <h2>Historial</h2>
+  <h2>Historial ({{ paginator.total }})</h2>
   <table>
     <thead>
       <tr>
@@ -79,6 +79,7 @@
       {% endfor %}
     </tbody>
   </table>
+  {% with base_url=pager_base_url %}{% include "_components/pager.html" %}{% endwith %}
 </section>
 {% endif %}
 {% endblock %}

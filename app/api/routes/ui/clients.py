@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import field_errors, first_error_message, get_db, templates
+from app.api.services.pagination import Paginator
 from app.core.exceptions import ClientNotFoundError
 from app.core.logging import get_logger
 from app.db.models.agent_run import AgentRun
+from app.db.models.client import Client
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
 from app.db.repositories import client_repo, service_plan_repo
@@ -21,6 +23,13 @@ from app.schemas.client import ClientCreate, ClientUpdate
 
 logger = get_logger(__name__)
 router = APIRouter()
+
+# per_page por defecto. Clientes no crece rápido pero el N+1 (subquery por
+# cliente para cycles_count) se beneficia de tope explícito.
+CLIENTS_PER_PAGE = 20
+# Cycles por cliente: 2/mes lineal — 12 = 6 meses por página, alineado al ciclo
+# operativo del equipo.
+CYCLES_PER_PAGE = 12
 
 
 def _form_values(
@@ -55,17 +64,43 @@ def _coerce_plan_id(raw: str) -> int | None:
 
 
 @router.get("/clients", response_class=HTMLResponse)
-def list_clients(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+def list_clients(
+    request: Request,
+    page: int | None = Query(None, ge=1),
+    per_page: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    total = db.execute(select(func.count(Client.id))).scalar_one()
+    paginator = Paginator.build(
+        page=page, per_page=per_page, total=int(total),
+        default_per_page=CLIENTS_PER_PAGE,
+    )
+
+    page_clients = list(
+        db.execute(
+            select(Client)
+            .order_by(Client.slug, Client.id)
+            .offset(paginator.offset)
+            .limit(paginator.limit)
+        ).scalars()
+    )
+
+    # Subquery cycles_count solo sobre la página visible (no sobre todos).
     rows = []
-    for client in client_repo.list_all(db):
+    for client in page_clients:
         cycles_count = db.execute(
             select(func.count(ContentCycle.id)).where(ContentCycle.client_id == client.id)
         ).scalar_one()
         rows.append({"client": client, "cycles_count": int(cycles_count)})
+
     return templates.TemplateResponse(
         request=request,
         name="clients/list.html",
-        context={"rows": rows},
+        context={
+            "rows": rows,
+            "paginator": paginator,
+            "pager_base_url": "/clients",
+        },
     )
 
 
@@ -263,16 +298,30 @@ def toggle_active(
 
 @router.get("/clients/{client_slug}", response_class=HTMLResponse)
 def client_detail(
-    client_slug: str, request: Request, db: Session = Depends(get_db)
+    client_slug: str,
+    request: Request,
+    page: int | None = Query(None, ge=1),
+    per_page: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
 ) -> HTMLResponse:
     client = client_repo.get_by_slug(db, client_slug)
     if client is None:
         raise HTTPException(status_code=404, detail=str(ClientNotFoundError(client_slug)))
 
+    cycles_total = db.execute(
+        select(func.count(ContentCycle.id)).where(ContentCycle.client_id == client.id)
+    ).scalar_one()
+    paginator = Paginator.build(
+        page=page, per_page=per_page, total=int(cycles_total),
+        default_per_page=CYCLES_PER_PAGE,
+    )
+
     cycles_stmt = (
         select(ContentCycle)
         .where(ContentCycle.client_id == client.id)
-        .order_by(desc(ContentCycle.generated_at))
+        .order_by(desc(ContentCycle.generated_at), desc(ContentCycle.id))
+        .offset(paginator.offset)
+        .limit(paginator.limit)
     )
     cycles = list(db.execute(cycles_stmt).scalars())
 
@@ -303,7 +352,13 @@ def client_detail(
     return templates.TemplateResponse(
         request=request,
         name="clients/detail.html",
-        context={"current_client": client, "rows": rows, "last_run": last_run},
+        context={
+            "current_client": client,
+            "rows": rows,
+            "last_run": last_run,
+            "paginator": paginator,
+            "pager_base_url": f"/clients/{client.slug}",
+        },
     )
 
 

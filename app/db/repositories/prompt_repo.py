@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.db.models.prompt import Prompt, PromptVersion
@@ -52,17 +52,26 @@ def upsert(
     return existing
 
 
-def list_versions(db: Session, name: str, *, limit: int = 20) -> list[PromptVersion]:
+def list_versions(
+    db: Session, name: str, *, limit: int = 20, offset: int = 0
+) -> list[PromptVersion]:
     stmt = (
         select(PromptVersion)
         .where(PromptVersion.name == name)
         .order_by(desc(PromptVersion.version))
+        .offset(offset)
         .limit(limit)
     )
     return list(db.execute(stmt).scalars())
 
 
-def count(db: Session) -> int:
-    from sqlalchemy import func
+def count_versions(db: Session, name: str) -> int:
+    return int(
+        db.execute(
+            select(func.count(PromptVersion.id)).where(PromptVersion.name == name)
+        ).scalar_one()
+    )
 
+
+def count(db: Session) -> int:
     return int(db.execute(select(func.count(Prompt.name))).scalar_one())

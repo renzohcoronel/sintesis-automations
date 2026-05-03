@@ -62,6 +62,7 @@
     {% endfor %}
   </tbody>
 </table>
+{% with base_url=pager_base_url %}{% include "_components/pager.html" %}{% endwith %}
 {% else %}
 <article>
   <p>No hay clientes registrados todavía.</p>

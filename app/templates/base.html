@@ -1,16 +1,40 @@
 <!DOCTYPE html>
-<html lang="es">
+{# data-theme="light" fija el modo claro de Pico — los colores de badges/chat
+   están hardcodeados para light bg y se vuelven gris-sobre-gris cuando el
+   SO del usuario está en dark mode. Hasta que tengamos toggle, light fijo. #}
+<html lang="es" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Agno Marketing{% endblock %}</title>
+  <meta name="theme-color" content="#161616">
+  <title>{% block title %}Síntesis · Automations{% endblock %}</title>
+
+  {# Favicon e iconos PWA — assets de marca extraídos de sintesisdesign.com. #}
+  <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="/static/icon-512.png">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+
+  {# Tipografías de marca: Clash Display (Fontshare), Inter + Crimson Pro (Google).
+     Preconnect para reducir latencia de la primera pintura. #}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+  <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Crimson+Pro:ital,wght@0,400;0,600;1,500;1,600&display=swap">
+  <link rel="stylesheet"
+        href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&display=swap">
+
+  {# Orden de carga: pico (base) → brand (tokens y overrides) → app (componentes). #}
   <link rel="stylesheet" href="/static/vendor/pico.min.css">
+  <link rel="stylesheet" href="/static/css/brand.css">
   <link rel="stylesheet" href="/static/css/app.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
 </head>
 <body>
+  {% include "_components/navbar.html" %}
   <main class="container">
-    {% include "_components/navbar.html" %}
     {% block content %}{% endblock %}
   </main>
 </body>

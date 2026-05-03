@@ -11,12 +11,13 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, templates
+from app.api.services.pagination import Paginator
 from app.api.services.run_chat import (
     SYSTEM_LABELS,
     build_chat_timeline,
@@ -31,25 +32,50 @@ from app.db.repositories import client_repo
 
 router = APIRouter()
 
+# per_page por defecto. El operador puede cambiarlo desde el selector del pager.
+RUNS_PER_PAGE = 25
+
 
 @router.get("/clients/{client_slug}/runs", response_class=HTMLResponse)
 def list_runs(
-    client_slug: str, request: Request, db: Session = Depends(get_db)
+    client_slug: str,
+    request: Request,
+    page: int | None = Query(None, ge=1),
+    per_page: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
 ) -> HTMLResponse:
     client = client_repo.get_by_slug(db, client_slug)
     if client is None:
         raise HTTPException(status_code=404, detail=str(ClientNotFoundError(client_slug)))
 
+    total = db.execute(
+        select(func.count(AgentRun.id)).where(AgentRun.client_id == client.id)
+    ).scalar_one()
+    paginator = Paginator.build(
+        page=page, per_page=per_page, total=int(total),
+        default_per_page=RUNS_PER_PAGE,
+    )
+
+    # Tiebreak por id desc: dos runs con el mismo `started_at` (raro pero
+    # posible bajo seed o re-trigger inmediato) tienen orden estable entre
+    # páginas.
     stmt = (
         select(AgentRun)
         .where(AgentRun.client_id == client.id)
-        .order_by(desc(AgentRun.started_at))
+        .order_by(desc(AgentRun.started_at), desc(AgentRun.id))
+        .offset(paginator.offset)
+        .limit(paginator.limit)
     )
     runs = list(db.execute(stmt).scalars())
     return templates.TemplateResponse(
         request=request,
         name="runs/list.html",
-        context={"current_client": client, "runs": runs},
+        context={
+            "current_client": client,
+            "runs": runs,
+            "paginator": paginator,
+            "pager_base_url": f"/clients/{client.slug}/runs",
+        },
     )
 
 

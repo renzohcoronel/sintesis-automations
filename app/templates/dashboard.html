@@ -4,7 +4,7 @@
 <header class="grid">
   <hgroup>
     <h1>Dashboard</h1>
-    <p class="muted">{{ rows | length }} cliente{{ "s" if rows | length != 1 else "" }} activo{{ "s" if rows | length != 1 else "" }}.</p>
+    <p class="muted">{{ paginator.total }} cliente{{ "s" if paginator.total != 1 else "" }} activo{{ "s" if paginator.total != 1 else "" }}.</p>
   </hgroup>
   <div style="text-align: right;">
     <a role="button" class="secondary" href="/clients">Ver todos los clientes</a>
@@ -55,6 +55,7 @@
     {% endfor %}
   </tbody>
 </table>
+{% with base_url=pager_base_url %}{% include "_components/pager.html" %}{% endwith %}
 {% else %}
 <article>
   <p>No hay clientes activos.</p>

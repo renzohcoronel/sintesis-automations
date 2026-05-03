@@ -5,13 +5,16 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import field_errors, first_error_message, get_db, templates
+from app.api.services.pagination import Paginator
 from app.core.logging import get_logger
+from app.db.models.service_plan import ServicePlan
 from app.db.repositories import service_plan_repo
 from app.schemas.service_plan import (
     VALID_FORMATS,
@@ -24,6 +27,10 @@ from app.schemas.service_plan import (
 
 logger = get_logger(__name__)
 router = APIRouter()
+
+# per_page por defecto. Service plans crece muy poco (<10), pero paginamos por
+# consistencia y dejamos al operador subir per_page si quiere ver todos.
+PLANS_PER_PAGE = 20
 
 
 def _parse_format_mix(raw: str) -> dict[str, dict[str, int]]:
@@ -69,8 +76,25 @@ def _form_values(
 
 
 @router.get("/service-plans", response_class=HTMLResponse)
-def list_plans(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
-    plans = service_plan_repo.list_all(db)
+def list_plans(
+    request: Request,
+    page: int | None = Query(None, ge=1),
+    per_page: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    total = db.execute(select(func.count(ServicePlan.id))).scalar_one()
+    paginator = Paginator.build(
+        page=page, per_page=per_page, total=int(total),
+        default_per_page=PLANS_PER_PAGE,
+    )
+    plans = list(
+        db.execute(
+            select(ServicePlan)
+            .order_by(ServicePlan.slug, ServicePlan.id)
+            .offset(paginator.offset)
+            .limit(paginator.limit)
+        ).scalars()
+    )
     rows = [
         {
             "plan": plan,
@@ -82,7 +106,11 @@ def list_plans(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
     return templates.TemplateResponse(
         request=request,
         name="service_plans/list.html",
-        context={"rows": rows},
+        context={
+            "rows": rows,
+            "paginator": paginator,
+            "pager_base_url": "/service-plans",
+        },
     )
 
 

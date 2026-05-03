@@ -20,6 +20,7 @@ fallan validación.
 from __future__ import annotations
 
 import json
+import unicodedata
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -28,6 +29,7 @@ from agno.run import RunContext
 from agno.workflow.types import StepInput, StepOutput
 from pydantic import BaseModel
 
+from app.core.constants import PLATFORM_LIMITS
 from app.core.logging import get_logger
 from app.db.models.content_cycle import ContentCycle
 from app.db.repositories import (
@@ -44,6 +46,7 @@ from app.schemas.service_plan import (
     pieces_per_month_of,
     platforms_of,
 )
+from app.schemas.strategic_brief import ContentIdeas, StrategicBrief
 from app.validators.brand_compliance import validate_brand_compliance
 from app.validators.format_validator import validate_format
 from app.validators.naming_parser import build as build_naming
@@ -243,8 +246,6 @@ def prepare_ideator_input(
 def prepare_calendarizer_input(
     step_input: StepInput, run_context: RunContext
 ) -> StepOutput:
-    from app.schemas.strategic_brief import ContentIdeas
-
     state = _state(run_context)
     raw = step_input.previous_step_content
     if isinstance(raw, ContentIdeas):
@@ -398,7 +399,9 @@ def merge_and_validate_batch(
             retry_queue.append(entry)
             continue
 
-        merged = _merge_skeleton_with_content(skeleton, matched, state["client_slug"])
+        merged = _merge_skeleton_with_content(
+            skeleton, matched, state["client_slug"], brand_rules
+        )
         violations = _run_validators_dict(merged, brand_rules, state["client_slug"])
 
         merged["violations"] = violations
@@ -427,12 +430,19 @@ def merge_and_validate_batch(
 
 
 def _merge_skeleton_with_content(
-    skeleton: dict[str, Any], content: CopyContent, client_slug: str
+    skeleton: dict[str, Any],
+    content: CopyContent,
+    client_slug: str,
+    brand_rules: BrandRules,
 ) -> dict[str, Any]:
     merged = dict(skeleton)
     merged["copy"] = content.copy
     merged["cta"] = content.cta
-    merged["hashtags"] = list(content.hashtags)
+    merged["hashtags"] = _sanitize_hashtags(
+        list(content.hashtags),
+        platform=str(skeleton.get("platform", "")),
+        brand_rules=brand_rules,
+    )
     merged["design_notes"] = content.design_notes
     piece = ContentPiece.model_validate(
         {k: v for k, v in merged.items() if k != "skeleton_id"}
@@ -441,6 +451,62 @@ def _merge_skeleton_with_content(
     merged.update(piece.model_dump(mode="json"))
     merged["skeleton_id"] = skeleton["skeleton_id"]
     return merged
+
+
+def _sanitize_hashtags(
+    raw: list[str], *, platform: str, brand_rules: BrandRules
+) -> list[str]:
+    """"Lo genero y listo": normaliza, descarta los irrecuperables, trunca.
+
+    El LLM tiende a inventar hashtags con tildes/ñ (`Innovación`,
+    `DiseñoNike`) y/o fuera de la whitelist del Brand Vault. Antes esto
+    rompía la pieza completa por el validator de format/brand. Ahora:
+    NFKD-normaliza para quitar acentos (`Innovación` → `Innovacion`),
+    drop hashtags que sigan teniendo caracteres no `[A-Za-z0-9_]`, drop
+    los que no estén en la whitelist (si hay), deduplica y trunca al
+    límite de plataforma. Las violations restantes (copy length, naming,
+    palabras prohibidas) sí siguen rompiendo — solo los hashtags se
+    auto-sanean.
+    """
+    limits = PLATFORM_LIMITS.get(platform)
+    max_count = limits["hashtags_max"] if limits else 30
+    allowed_lower: set[str] | None = None
+    if brand_rules.allowed_hashtags:
+        allowed_lower = {
+            h.lower().lstrip("#") for h in brand_rules.allowed_hashtags
+        }
+    forbidden_lower = {
+        h.lower().lstrip("#") for h in brand_rules.prohibited_hashtags
+    }
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for tag in raw:
+        clean = tag.lstrip("#").strip()
+        if not clean:
+            continue
+        # NFKD descompone á → a + ´; el filter elimina los combining marks.
+        normalized = unicodedata.normalize("NFKD", clean)
+        ascii_only = "".join(
+            c for c in normalized if not unicodedata.combining(c)
+        )
+        # Drop cualquier carácter restante fuera de [A-Za-z0-9_] (cubre ñ/Ñ
+        # que NFKD no descompone, espacios, símbolos).
+        ascii_only = "".join(
+            c for c in ascii_only if c.isalnum() or c == "_"
+        )
+        if not ascii_only:
+            continue
+        key = ascii_only.lower()
+        if key in seen or key in forbidden_lower:
+            continue
+        if allowed_lower is not None and key not in allowed_lower:
+            continue
+        seen.add(key)
+        out.append(ascii_only)
+        if len(out) >= max_count:
+            break
+    return out
 
 
 def _run_validators_dict(
@@ -569,7 +635,9 @@ def merge_and_validate_single(
     if content is None:
         violations = [parse_error or "Output ausente"]
     else:
-        merged = _merge_skeleton_with_content(piece, content, state["client_slug"])
+        merged = _merge_skeleton_with_content(
+            piece, content, state["client_slug"], brand_rules
+        )
         merged["attempts"] = attempts
         piece = merged
         violations = _run_validators_dict(piece, brand_rules, state["client_slug"])
@@ -700,22 +768,40 @@ def _persist_one(
 # ---------------------------------------------------------------------------
 
 def retry_queue_empty(outputs: list[StepOutput]) -> bool:
-    """End condition del Loop de retry: True cuando ya no hay piezas pendientes."""
-    if not outputs:
-        return False
-    last = outputs[-1]
-    return isinstance(last.content, dict) and last.content.get("has_more") is False
+    """End condition del Loop de retry: True cuando ya no hay piezas pendientes.
+
+    Agno pasa los `StepOutput` de la iteración actual del Loop. La señal de
+    "no hay más" la emite `pop_next_retry` (que es el primer step de la
+    iteración), no el último — buscamos el output por step_name. El último
+    step (`merge_and_validate_single`) devuelve un payload distinto sin
+    `has_more`, así que mirar `outputs[-1]` siempre dio False y el Loop
+    corría hasta agotar `max_iterations`.
+    """
+    for out in outputs:
+        if getattr(out, "step_name", None) == "pop_next_retry":
+            content = out.content
+            if isinstance(content, dict) and content.get("has_more") is False:
+                return True
+    return False
 
 
-def plan_includes_copy(step_input: StepInput) -> bool:
-    raw: Any = step_input
-    sess = getattr(raw, "workflow_session", None)
-    if sess is not None and getattr(sess, "session_state", None) is not None:
-        return bool(sess.session_state.get("includes_copy", True))
-    return True
+# Agno introspecciona la firma del evaluator y le inyecta `session_state` como
+# kwarg solo si está declarado (ver `Condition._evaluator_has_session_state_param`).
+# Sin el kwarg, el callable recibe SOLO `step_input` y nuestro acceso a
+# `step_input.workflow_session.session_state` cae al fallback inseguro
+# (False para has_pending_retries → el retry loop nunca entra).
+def plan_includes_copy(
+    step_input: StepInput, *, session_state: dict[str, Any] | None = None
+) -> bool:
+    del step_input
+    if not session_state:
+        return True  # default seguro: si el state no llegó, asumimos que sí
+    return bool(session_state.get("includes_copy", True))
 
 
-def has_pending_retries(step_input: StepInput) -> bool:
+def has_pending_retries(
+    step_input: StepInput, *, session_state: dict[str, Any] | None = None
+) -> bool:
     """Evaluator del Condition que envuelve el retry_loop.
 
     Solo entra al loop si `merge_and_validate_batch` dejó algo en el
@@ -723,11 +809,10 @@ def has_pending_retries(step_input: StepInput) -> bool:
     batch resolvió todo limpio (Agno Loop ejecuta su body una vez antes de
     chequear `end_condition`).
     """
-    raw: Any = step_input
-    sess = getattr(raw, "workflow_session", None)
-    if sess is None or getattr(sess, "session_state", None) is None:
+    del step_input
+    if not session_state:
         return False
-    queue = sess.session_state.get("retry_queue") or []
+    queue = session_state.get("retry_queue") or []
     return len(queue) > 0
 
 
@@ -752,6 +837,88 @@ def finalize(step_input: StepInput, run_context: RunContext) -> StepOutput:
             "manual_review": manual,
         }
     )
+
+
+# ---------------------------------------------------------------------------
+# Gates: corte temprano si un agente LLM no devolvió output parseable.
+# Sin esto, los downstream se ejecutan con input vacío y queman tokens contra
+# un workflow que ya está condenado a 0 piezas.
+# ---------------------------------------------------------------------------
+
+def _coerce_agent_output(raw: Any, schema: type[BaseModel]) -> BaseModel | None:
+    if isinstance(raw, schema):
+        return raw
+    try:
+        if isinstance(raw, BaseModel):
+            return schema.model_validate(raw.model_dump(mode="json"))
+        if isinstance(raw, dict):
+            return schema.model_validate(raw)
+        if isinstance(raw, str) and raw.strip():
+            return schema.model_validate_json(raw)
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def _abort_with(reason: str, run_context: RunContext, gate: str) -> StepOutput:
+    state = _state(run_context)
+    logger.warning(
+        "workflow_aborted_at_gate",
+        cycle_id=state.get("cycle_id"),
+        gate=gate,
+        reason=reason,
+    )
+    # `stop=True` corta el resto del workflow; `success=False` + `error` hacen
+    # que strategy_runner lo marque failed con el mensaje en el row.
+    return StepOutput(stop=True, success=False, error=reason, content=None)
+
+
+def gate_after_context_analyst(
+    step_input: StepInput, run_context: RunContext
+) -> StepOutput:
+    brief = _coerce_agent_output(step_input.previous_step_content, StrategicBrief)
+    if brief is None:
+        return _abort_with(
+            "context_analyst no devolvió un StrategicBrief parseable. "
+            "Probablemente el modelo activo no respeta el output_schema o "
+            "está rate-limited. Cambialo desde /settings y volvé a correr.",
+            run_context,
+            "after_context_analyst",
+        )
+    return StepOutput(content=brief)
+
+
+def gate_after_ideator(step_input: StepInput, run_context: RunContext) -> StepOutput:
+    ideas = _coerce_agent_output(step_input.previous_step_content, ContentIdeas)
+    if ideas is None:
+        return _abort_with(
+            "ideator no devolvió un ContentIdeas parseable. Abortando antes "
+            "de gastar más tokens en calendarizer/copy.",
+            run_context,
+            "after_ideator",
+        )
+    return StepOutput(content=ideas)
+
+
+def gate_after_calendarizer(
+    step_input: StepInput, run_context: RunContext
+) -> StepOutput:
+    from app.agents.content.calendarizer import CalendarizerOutput
+
+    coerced = _coerce_agent_output(
+        step_input.previous_step_content, CalendarizerOutput
+    )
+    out = (
+        coerced if isinstance(coerced, CalendarizerOutput) else None
+    )
+    if out is None or not out.pieces:
+        return _abort_with(
+            "calendarizer no devolvió skeletons parseables. Abortando antes "
+            "del copy_batch_generator (que recibiría una grilla vacía).",
+            run_context,
+            "after_calendarizer",
+        )
+    return StepOutput(content=out)
 
 
 # ---------------------------------------------------------------------------

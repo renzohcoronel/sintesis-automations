@@ -57,14 +57,55 @@
   </section>
   {% endif %}
 
-  <section>
+  <section class="piece-content">
     <h3>Contenido</h3>
-    <p><strong>Copy:</strong></p>
-    <pre>{{ piece.copy or "(sin copy)" }}</pre>
-    <p><strong>CTA:</strong> {{ piece.cta or "—" }}</p>
-    <p><strong>Hashtags:</strong> {{ piece.hashtags | join(" ") if piece.hashtags else "—" }}</p>
-    <p><strong>Design notes:</strong></p>
-    <pre>{{ piece.design_notes or "—" }}</pre>
+
+    <div class="piece-field">
+      <strong class="piece-field__label">Copy</strong>
+      {% if piece.copy %}
+      <div class="piece-copy">{{ piece.copy }}</div>
+      {% else %}
+      <p class="muted"><em>(sin copy)</em></p>
+      {% endif %}
+      {% if piece.copy %}
+      <p class="piece-copy__meta muted">
+        <small>{{ piece.copy | length }} caracteres</small>
+      </p>
+      {% endif %}
+    </div>
+
+    <div class="piece-field-grid">
+      <div class="piece-field">
+        <strong class="piece-field__label">CTA</strong>
+        {% if piece.cta %}
+        <p class="piece-field__value">{{ piece.cta }}</p>
+        {% else %}
+        <p class="piece-field__value muted">—</p>
+        {% endif %}
+      </div>
+
+      <div class="piece-field">
+        <strong class="piece-field__label">Hashtags</strong>
+        {% if piece.hashtags %}
+        <div class="piece-hashtags">
+          {% for tag in piece.hashtags %}
+          <span class="piece-hashtag">#{{ tag }}</span>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="piece-field__value muted">—</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="piece-field">
+      <strong class="piece-field__label">Design notes</strong>
+      {% if piece.design_notes %}
+      <div class="piece-design-notes">{{ piece.design_notes }}</div>
+      {% else %}
+      <p class="piece-field__value muted">—</p>
+      {% endif %}
+    </div>
   </section>
 
   {% if piece.status == "requiere_revision_manual" %}

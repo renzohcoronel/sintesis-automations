@@ -98,7 +98,7 @@
   function bubble(persona, stepName, body, errorClass) {
     const cls = `chat-msg chat-msg--${persona.role} chat-msg--${persona.color}${errorClass ? ' chat-msg--error' : ''}`;
     return `
-      <article class="${cls}">
+      <article class="${cls}" data-step-active="${escapeHtml(stepName)}">
         <div class="chat-msg__avatar" aria-hidden="true">${persona.emoji}</div>
         <div class="chat-msg__body">
           <header class="chat-msg__header">
@@ -110,24 +110,42 @@
       </article>`.trim();
   }
 
+  // Inputs preparados por los `prepare_*` executors, indexados por step_name
+  // del agente al que alimentan. Se mergean al renderizar typing/completed.
+  const preparedInputs = new Map();
+
+  function inputDetailsHtml(stepName) {
+    const input = preparedInputs.get(stepName);
+    if (!input) return '';
+    return `
+      <details class="chat-msg__input" open>
+        <summary><strong>Input</strong> (${input.length} chars)</summary>
+        <pre>${escapeHtml(input)}</pre>
+      </details>`;
+  }
+
   function renderTyping(stepName) {
     const persona = personaFor(stepName);
-    const body = persona.role === 'system'
-      ? `<p class="chat-msg__sysline">${escapeHtml(SYSTEM_LABELS[stepName] || stepName)}</p>`
-      : `<p class="chat-msg__content"><em>escribiendo…</em> <span aria-busy="true"></span></p>`;
+    if (persona.role === 'system') {
+      return bubble(persona, stepName, `<p class="chat-msg__sysline">${escapeHtml(SYSTEM_LABELS[stepName] || stepName)}</p>`, false);
+    }
+    const body =
+      `<p class="chat-msg__content"><em>escribiendo…</em> <span aria-busy="true"></span></p>` +
+      inputDetailsHtml(stepName);
     return bubble(persona, stepName, body, false);
   }
 
   function renderCompleted(stepName, content, isError) {
     const persona = personaFor(stepName);
-    let body;
     if (persona.role === 'system') {
-      body = `<p class="chat-msg__sysline">${escapeHtml(SYSTEM_LABELS[stepName] || stepName)}</p>`;
-    } else {
-      let text = content == null ? '' : (typeof content === 'string' ? content : JSON.stringify(content));
-      if (text.length > 240) text = text.slice(0, 240) + '…';
-      body = `<p class="chat-msg__content">${escapeHtml(text)}</p>`;
+      const body = `<p class="chat-msg__sysline">${escapeHtml(SYSTEM_LABELS[stepName] || stepName)}</p>`;
+      return bubble(persona, stepName, body, isError);
     }
+    let text = content == null ? '' : (typeof content === 'string' ? content : JSON.stringify(content));
+    if (text.length > 240) text = text.slice(0, 240) + '…';
+    const body =
+      `<p class="chat-msg__content"><strong>Output:</strong> ${escapeHtml(text)}</p>` +
+      inputDetailsHtml(stepName);
     return bubble(persona, stepName, body, isError);
   }
 
@@ -146,6 +164,21 @@
   }
 
   const es = new EventSource('/runs/{{ run.id }}/events');
+
+  es.addEventListener('AgentInputPrepared', (e) => {
+    const d = JSON.parse(e.data);
+    if (d.step_name && typeof d.content === 'string') {
+      preparedInputs.set(d.step_name, d.content);
+      // Si el bubble ya está renderizado (typing apareció antes), inyectamos el input.
+      const existing = thread.querySelector(`[data-step-active="${d.step_name}"]`);
+      if (existing) {
+        const body = existing.querySelector('.chat-msg__body');
+        if (body && !body.querySelector('.chat-msg__input')) {
+          body.insertAdjacentHTML('beforeend', inputDetailsHtml(d.step_name));
+        }
+      }
+    }
+  });
 
   es.addEventListener('StepStarted', (e) => {
     const d = JSON.parse(e.data);

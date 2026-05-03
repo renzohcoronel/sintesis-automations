@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.db.models.brand_vault_edit import BrandVaultEdit
@@ -50,11 +50,24 @@ def mark_failed(db: Session, edit_id: int, *, error: str) -> BrandVaultEdit | No
     return edit
 
 
-def list_by_client(db: Session, client_id: int, *, limit: int = 20) -> list[BrandVaultEdit]:
+def list_by_client(
+    db: Session, client_id: int, *, limit: int = 20, offset: int = 0
+) -> list[BrandVaultEdit]:
     stmt = (
         select(BrandVaultEdit)
         .where(BrandVaultEdit.client_id == client_id)
-        .order_by(desc(BrandVaultEdit.edited_at))
+        .order_by(desc(BrandVaultEdit.edited_at), desc(BrandVaultEdit.id))
+        .offset(offset)
         .limit(limit)
     )
     return list(db.execute(stmt).scalars())
+
+
+def count_by_client(db: Session, client_id: int) -> int:
+    return int(
+        db.execute(
+            select(func.count(BrandVaultEdit.id)).where(
+                BrandVaultEdit.client_id == client_id
+            )
+        ).scalar_one()
+    )

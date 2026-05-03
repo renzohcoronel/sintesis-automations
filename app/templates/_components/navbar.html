@@ -1,14 +1,18 @@
-<nav>
-  <ul>
-    <li><strong><a href="/">Agno Marketing · Admin</a></strong></li>
+<nav class="brand-nav" aria-label="Navegación principal">
+  <a href="/" class="brand-nav__logo">
+    <img src="/static/apple-touch-icon.png" alt="" class="brand-nav__logo-mark" width="28" height="28">
+    <span>síntesis</span>
+    <span class="brand-nav__logo-suffix">automations</span>
+  </a>
+  <ul class="brand-nav__links">
     <li><a href="/clients">Clientes</a></li>
     <li><a href="/service-plans">Planes</a></li>
     <li><a href="/prompts">Prompts</a></li>
     <li><a href="/settings">Settings</a></li>
   </ul>
   {% if current_client %}
-  <ul>
-    <li><a href="/clients/{{ current_client.slug }}">{{ current_client.name }}</a></li>
-  </ul>
+    <a href="/clients/{{ current_client.slug }}" class="brand-nav__context">
+      {{ current_client.name }}
+    </a>
   {% endif %}
 </nav>

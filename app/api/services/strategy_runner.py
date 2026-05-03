@@ -110,6 +110,7 @@ async def run_workflow_for_run(
         workflow_error: str | None = None
         agent_errors: list[dict[str, str]] = []
         empty_agent_outputs: list[str] = []
+        gate_aborts: list[str] = []
         event_count = 0
         last_event_kind: str | None = None
         try:
@@ -133,6 +134,9 @@ async def run_workflow_for_run(
                     name = _agent_step_with_empty_output(event)
                     if name is not None:
                         empty_agent_outputs.append(name)
+                    abort_msg = _gate_abort_message(event)
+                    if abort_msg is not None:
+                        gate_aborts.append(abort_msg)
         finally:
             bus.close(agent_run_id)
         logger.info(
@@ -166,10 +170,15 @@ async def run_workflow_for_run(
     #   "ok" con 0 piezas. Sin esto la UI muestra success y el operador queda
     #   sin idea de qué pasó.
     pieces_total = _extract_pieces_total(result)
+    # `gate_aborts` del stream puede llegar vacío si Agno no emite StepCompleted
+    # con `step_response` para steps que retornan `stop=True` — extraemos
+    # también del WorkflowRunOutput.step_results, que sí los persiste.
+    gate_aborts.extend(_extract_gate_aborts_from_result(result))
     failure_message = _build_failure_message(
         workflow_error=workflow_error,
         agent_errors=agent_errors,
         empty_agent_outputs=empty_agent_outputs,
+        gate_aborts=gate_aborts,
         pieces_total=pieces_total,
         result_present=result is not None,
     )
@@ -231,6 +240,56 @@ def _summarize_error_event(event: Any) -> dict[str, str]:
     }
 
 
+def _extract_gate_aborts_from_result(result: Any) -> list[str]:
+    """Lee `WorkflowRunOutput.step_results` y devuelve mensajes de gates fallados.
+
+    `step_results` es la fuente autoritativa post-run: persiste los StepOutput
+    de todos los steps top-level (incluyendo gates con `stop=True` /
+    `success=False`). Lo usamos como complemento del stream porque Agno no
+    siempre emite `StepCompleted` con `step_response` cuando un step pide
+    early termination.
+    """
+    if result is None:
+        return []
+    step_results = getattr(result, "step_results", None) or []
+    aborts: list[str] = []
+    for step in step_results:
+        # step_results puede traer listas anidadas (Loops/Parallels). Los
+        # gates son top-level, así que solo nos interesan los StepOutput
+        # planos.
+        if isinstance(step, list):
+            continue
+        step_name = getattr(step, "step_name", None)
+        if not isinstance(step_name, str) or not step_name.startswith("gate_"):
+            continue
+        success = getattr(step, "success", True)
+        if success:
+            continue
+        error = getattr(step, "error", None)
+        aborts.append(f"{step_name}: {error}" if error else f"{step_name} abortó")
+    return aborts
+
+
+def _gate_abort_message(event: Any) -> str | None:
+    """Devuelve el mensaje de abort si un step `gate_*` cortó el workflow.
+
+    Los gates retornan `StepOutput(stop=True, success=False, error=...)`. Agno
+    expone ese StepOutput en `event.step_response`. Lo aprovechamos para
+    propagar el motivo al `error_message` del row sin depender de excepciones.
+    """
+    step_name = getattr(event, "step_name", None)
+    if not isinstance(step_name, str) or not step_name.startswith("gate_"):
+        return None
+    response = getattr(event, "step_response", None)
+    if response is None:
+        return None
+    success = getattr(response, "success", True)
+    if success:
+        return None
+    error = getattr(response, "error", None)
+    return f"{step_name}: {error}" if error else f"{step_name} abortó el workflow"
+
+
 def _agent_step_with_empty_output(event: Any) -> str | None:
     """Devuelve el step_name si un step de agente terminó con content vacío.
 
@@ -273,6 +332,7 @@ def _build_failure_message(
     workflow_error: str | None,
     agent_errors: list[dict[str, str]],
     empty_agent_outputs: list[str],
+    gate_aborts: list[str],
     pieces_total: int | None,
     result_present: bool,
 ) -> str | None:
@@ -282,6 +342,11 @@ def _build_failure_message(
     """
     if workflow_error:
         return f"Workflow abortado por Agno: {workflow_error}"
+
+    if gate_aborts:
+        # Un gate cortó el workflow temprano (ej. context_analyst sin
+        # StrategicBrief parseable). El mensaje del gate ya explica la causa.
+        return "Workflow detenido en un gate. " + " · ".join(gate_aborts)
 
     if not result_present:
         # No vimos WorkflowCompleted ni WorkflowError — el stream cortó raro.

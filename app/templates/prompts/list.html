@@ -40,6 +40,7 @@
     {% endfor %}
   </tbody>
 </table>
+{% with base_url=pager_base_url %}{% include "_components/pager.html" %}{% endwith %}
 {% else %}
 <article>
   <p>No hay prompts cargados. La seed corre al startup importando los <code>.md</code> del disco — verificá los logs.</p>

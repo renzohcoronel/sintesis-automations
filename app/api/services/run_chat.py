@@ -110,6 +110,11 @@ class ChatMessage:
     model: str | None
     timestamp: int | None  # epoch seconds
     is_error: bool = False
+    # Solo para agentes LLM: el prompt enviado al modelo y banderas para
+    # decidir si auto-expandir el detalle (cuando algo salió mal).
+    input_text: str | None = None
+    raw_output: str | None = None  # respuesta cruda del LLM antes del schema parse
+    schema_parse_failed: bool = False
 
 
 @dataclass
@@ -277,17 +282,54 @@ def _executor_run_to_message(
         if isinstance(ti, int) or isinstance(to, int):
             tokens = (ti or 0) + (to or 0) or None
     duration = _extract_duration(metrics)
+    raw_content = er.get("content")
+    content_text = _truncate_content(raw_content)
+    # `messages[-1] (role=assistant)` es la respuesta CRUDA del LLM antes
+    # de que Agno aplique el output_schema. En schema-fail típico, `content`
+    # queda None pero acá vemos el texto que el LLM efectivamente dijo —
+    # la pista clave para entender qué falló (ej. "no recibí skeletons").
+    raw_assistant = _extract_last_assistant_message(er.get("messages"))
+    raw_output_text: str | None = None
+    if raw_assistant and raw_assistant != content_text:
+        raw_output_text = _truncate_content(raw_assistant) or None
+    # Schema parse fail: Agno no levanta excepción ni emite ERROR, pero el
+    # content queda None/vacío. La razón típica es que el LLM devolvió texto
+    # que no matcheó el output_schema Pydantic (ver warning "Failed to convert
+    # response to output_schema" en los logs). Lo flagueamos para que el
+    # template auto-expanda el input y muestre un aviso.
+    schema_failed = (
+        str(status).upper() != "ERROR"
+        and (raw_content is None or (isinstance(raw_content, str) and not raw_content.strip()))
+    )
     return ChatMessage(
         persona=persona,
         step_name=fallback_step_name or agent_name,
         status=str(status) if status else None,
-        content=_truncate_content(er.get("content")),
+        content=content_text,
         duration_seconds=duration,
         tokens=tokens,
         model=er.get("model"),
         timestamp=int(er["created_at"]) if isinstance(er.get("created_at"), int) else None,
         is_error=str(status).upper() == "ERROR",
+        input_text=_truncate_content(er.get("input")) or None,
+        raw_output=raw_output_text,
+        schema_parse_failed=schema_failed,
     )
+
+
+def _extract_last_assistant_message(messages: Any) -> str | None:
+    """Devuelve el último `content` de un mensaje con `role=assistant`.
+
+    Tolerante a shape: si no es lista o los items no son dicts, devolvemos None.
+    """
+    if not isinstance(messages, list):
+        return None
+    for msg in reversed(messages):
+        if isinstance(msg, dict) and msg.get("role") == "assistant":
+            content = msg.get("content")
+            if isinstance(content, str) and content.strip():
+                return content
+    return None
 
 
 def _extract_duration(metrics: Any) -> float | None:

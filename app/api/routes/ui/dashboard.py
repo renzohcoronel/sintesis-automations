@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents.base import resolve_runtime_settings
 from app.api.deps import get_db, templates
+from app.api.services.pagination import Paginator
 from app.core.constants import MODEL_CATALOG, PROVIDER_LABELS
+from app.db.models.client import Client
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
-from app.db.repositories import client_repo
 
 router = APIRouter()
+
+# Dashboard muestra solo clientes activos. per_page bajo porque cada fila
+# dispara 2 subqueries (cycles_count + manual_review_count).
+DASHBOARD_PER_PAGE = 10
 
 
 def _build_system_status(db: Session) -> dict[str, dict[str, str]]:
@@ -60,9 +65,32 @@ def _build_system_status(db: Session) -> dict[str, dict[str, str]]:
 
 
 @router.get("/", response_class=HTMLResponse)
-def dashboard(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+def dashboard(
+    request: Request,
+    page: int | None = Query(None, ge=1),
+    per_page: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    total = db.execute(
+        select(func.count(Client.id)).where(Client.is_active.is_(True))
+    ).scalar_one()
+    paginator = Paginator.build(
+        page=page, per_page=per_page, total=int(total),
+        default_per_page=DASHBOARD_PER_PAGE,
+    )
+
+    page_clients = list(
+        db.execute(
+            select(Client)
+            .where(Client.is_active.is_(True))
+            .order_by(Client.slug, Client.id)
+            .offset(paginator.offset)
+            .limit(paginator.limit)
+        ).scalars()
+    )
+
     rows = []
-    for client in client_repo.list_active(db):
+    for client in page_clients:
         cycles_count = db.execute(
             select(func.count(ContentCycle.id)).where(ContentCycle.client_id == client.id)
         ).scalar_one()
@@ -81,7 +109,12 @@ def dashboard(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
                 "manual_review_count": int(manual_review_count),
             }
         )
-    context: dict[str, object] = {"rows": rows, **_build_system_status(db)}
+    context: dict[str, object] = {
+        "rows": rows,
+        "paginator": paginator,
+        "pager_base_url": "/",
+        **_build_system_status(db),
+    }
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",

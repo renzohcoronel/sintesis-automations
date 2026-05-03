@@ -1,0 +1,401 @@
+/* Síntesis brand kit
+ *
+ * Tokens y overrides de Pico para alinear la UI admin a la identidad visual
+ * de sintesisdesign.com: paleta neutra cálida (carbón + crema) + un acento
+ * azul lavanda. Tipografías display Clash Display, body Inter y serif italic
+ * Crimson Pro como acento editorial.
+ *
+ * Carga DESPUÉS de pico.min.css y ANTES de app.css.
+ */
+
+:root,
+[data-theme="light"] {
+  /* Brand tokens */
+  --brand-bg: #fdfdfb;
+  --brand-paper: #f4f0e7;
+  --brand-surface: #ffffff;
+  --brand-secondary: #edebe5;
+  --brand-fg: #161616;
+  --brand-fg-muted: #5a5853;
+  --brand-fg-soft: #777470;
+  --brand-accent: #bfcfff;
+  --brand-accent-soft: #dbe3ff;
+  --brand-accent-strong: #0ea5e9;
+  --brand-accent-strong-hover: #0284c7;
+  --brand-border: rgba(22, 22, 22, 0.08);
+  --brand-border-strong: rgba(22, 22, 22, 0.16);
+  --brand-shadow-sm: 0 1px 2px rgba(22, 22, 22, 0.06);
+  --brand-shadow-md: 0 4px 12px rgba(22, 22, 22, 0.08);
+
+  /* Override Pico tokens — barre todo el theme claro */
+  --pico-background-color: var(--brand-bg);
+  --pico-color: var(--brand-fg);
+  --pico-muted-color: var(--brand-fg-muted);
+  --pico-muted-border-color: var(--brand-border);
+  --pico-card-background-color: var(--brand-surface);
+  --pico-card-border-color: var(--brand-border);
+  --pico-card-sectioning-background-color: var(--brand-secondary);
+  --pico-code-background-color: var(--brand-paper);
+  --pico-code-color: var(--brand-fg);
+  --pico-form-element-background-color: var(--brand-surface);
+  --pico-form-element-border-color: var(--brand-border-strong);
+  --pico-form-element-color: var(--brand-fg);
+  --pico-form-element-focus-color: var(--brand-accent-strong);
+  --pico-primary: var(--brand-fg);
+  --pico-primary-hover: var(--brand-fg-muted);
+  --pico-primary-focus: var(--brand-accent);
+  --pico-primary-inverse: var(--brand-bg);
+  --pico-secondary: var(--brand-fg-muted);
+  --pico-secondary-hover: var(--brand-fg);
+  --pico-contrast: var(--brand-fg);
+  --pico-contrast-hover: #000;
+  --pico-contrast-inverse: var(--brand-bg);
+
+  /* Tipografías de marca */
+  --pico-font-family-sans-serif:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --pico-font-family-monospace:
+    ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
+  --pico-font-family: var(--pico-font-family-sans-serif);
+
+  --brand-font-display: "Clash Display", "Inter", sans-serif;
+  --brand-font-serif: "Crimson Pro", Georgia, serif;
+}
+
+/* === Tipografía global ===
+   Body en Inter. Headings en Clash Display, weight semibold, ligero tracking
+   negativo — el look display de la home de sintesisdesign.com. */
+html {
+  font-feature-settings: "ss01", "cv11";
+}
+
+body {
+  background: var(--brand-bg);
+  color: var(--brand-fg);
+  font-family: var(--pico-font-family-sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--brand-font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--brand-fg);
+}
+
+h1 { letter-spacing: -0.03em; }
+
+/* Énfasis editorial — aplicar con <em class="brand-accent"> en headings. */
+em.brand-accent,
+.brand-accent-italic {
+  font-family: var(--brand-font-serif);
+  font-style: italic;
+  font-weight: 500;
+  color: var(--brand-fg);
+}
+
+/* === Navbar branded ===
+   Reemplaza el nav default de Pico con un header sticky de marca. */
+.brand-nav {
+  --_pad-y: 0.85rem;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: var(--_pad-y) 1rem;
+  margin-bottom: 1.5rem;
+  background: color-mix(in oklab, var(--brand-bg) 92%, transparent);
+  backdrop-filter: saturate(140%) blur(8px);
+  -webkit-backdrop-filter: saturate(140%) blur(8px);
+  border-bottom: 1px solid var(--brand-border);
+}
+
+.brand-nav__logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  text-decoration: none;
+  color: var(--brand-fg);
+  font-family: var(--brand-font-display);
+  font-weight: 600;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.brand-nav__logo:hover { color: var(--brand-fg); }
+
+.brand-nav__logo-mark {
+  width: 28px;
+  height: 28px;
+  display: inline-block;
+}
+
+.brand-nav__logo-suffix {
+  font-family: var(--brand-font-serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 0.95rem;
+  color: var(--brand-fg-soft);
+  margin-left: 0.1rem;
+}
+
+.brand-nav__links {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+}
+
+.brand-nav__links a {
+  text-decoration: none;
+  color: var(--brand-fg-muted);
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  padding: 0.35rem 0;
+  border-bottom: 1.5px solid transparent;
+  transition: color .15s ease, border-color .15s ease;
+}
+
+.brand-nav__links a:hover,
+.brand-nav__links a[aria-current="page"] {
+  color: var(--brand-fg);
+  border-bottom-color: var(--brand-fg);
+}
+
+.brand-nav__context {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: var(--brand-secondary);
+  font-size: 0.85rem;
+  color: var(--brand-fg);
+  font-weight: 500;
+}
+
+.brand-nav__context::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--brand-accent-strong);
+}
+
+@media (max-width: 768px) {
+  .brand-nav { flex-wrap: wrap; gap: 0.75rem; }
+  .brand-nav__links { width: 100%; gap: 0.9rem; flex-wrap: wrap; }
+}
+
+/* === Cards y superficies ===
+   Pico usa <article> como card. Subimos contraste sutil de borde para que
+   la grilla de cards se lea en bg crema. */
+article {
+  background: var(--brand-surface);
+  border: 1px solid var(--brand-border);
+  box-shadow: var(--brand-shadow-sm);
+  border-radius: 10px;
+}
+
+article > header,
+article > footer {
+  background: transparent;
+  border-color: var(--brand-border);
+}
+
+/* === Botones ===
+   Primary = carbón sólido (CTA dominante) por default — cubre <button>,
+   <a role="button"> e inputs submit/button sin clase. Outline / secondary son
+   los modificadores discretos.
+   IMPORTANTE: incluir [type="submit"] / [type="button"] / [type="reset"]
+   explícitamente para empatar la especificidad de las reglas equivalentes en
+   pico.min.css (que también usan esos atributos); si nos quedamos solo en
+   `button`, Pico gana por especificidad y los submits vuelven al azul default. */
+button,
+[type="submit"],
+[type="button"],
+[type="reset"],
+[role="button"] {
+  background: var(--brand-fg);
+  border-color: var(--brand-fg);
+  color: var(--brand-bg);
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  border-radius: 999px;
+  transition: background .15s ease, border-color .15s ease, transform .05s ease;
+}
+
+button:hover,
+[type="submit"]:hover,
+[type="button"]:hover,
+[type="reset"]:hover,
+[role="button"]:hover {
+  background: #000;
+  border-color: #000;
+  color: var(--brand-bg);
+}
+
+button:active,
+[type="submit"]:active,
+[type="button"]:active,
+[role="button"]:active { transform: translateY(1px); }
+
+button:focus-visible,
+[type="submit"]:focus-visible,
+[type="button"]:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--brand-accent-strong);
+  outline-offset: 2px;
+}
+
+button:disabled,
+[type="submit"]:disabled,
+[type="button"]:disabled,
+button[aria-disabled="true"],
+[role="button"][aria-disabled="true"] {
+  background: var(--brand-fg-soft);
+  border-color: var(--brand-fg-soft);
+  color: var(--brand-bg);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+button.outline,
+[type="submit"].outline,
+[type="button"].outline,
+[role="button"].outline,
+button.secondary,
+[type="submit"].secondary,
+[type="button"].secondary,
+[role="button"].secondary,
+.secondary {
+  background: transparent;
+  border: 1px solid var(--brand-border-strong);
+  color: var(--brand-fg);
+  border-radius: 999px;
+}
+
+button.outline:hover,
+[type="submit"].outline:hover,
+[type="button"].outline:hover,
+[role="button"].outline:hover,
+button.secondary:hover,
+[type="submit"].secondary:hover,
+[type="button"].secondary:hover,
+[role="button"].secondary:hover,
+.secondary:hover {
+  background: var(--brand-secondary);
+  border-color: var(--brand-border-strong);
+  color: var(--brand-fg);
+}
+
+/* === Inputs ===
+   Pill rounded inputs en color crema, focus ring azul lavanda. */
+input:not([type="submit"]),
+select,
+textarea {
+  background: var(--brand-paper);
+  border-color: transparent;
+  color: var(--brand-fg);
+  border-radius: 8px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  background: var(--brand-surface);
+  border-color: var(--brand-accent-strong);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand-accent) 60%, transparent);
+}
+
+/* === Links ===
+   Underline de marca — fino, gris, hover negro. */
+a {
+  color: var(--brand-fg);
+  text-decoration-color: var(--brand-border-strong);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+a:hover { text-decoration-color: var(--brand-fg); }
+
+/* Links dentro de tablas/cards: sin underline default. */
+article a,
+table a {
+  text-decoration: none;
+  color: var(--brand-fg);
+  border-bottom: 1px solid var(--brand-border-strong);
+  padding-bottom: 1px;
+}
+article a:hover,
+table a:hover { border-bottom-color: var(--brand-fg); }
+
+/* === Tablas ===
+   Header en mayúsculas tracking expandido (estilo editorial). */
+table {
+  border-collapse: collapse;
+}
+table thead th {
+  font-family: var(--brand-font-display);
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  color: var(--brand-fg-soft);
+  border-bottom: 1px solid var(--brand-border-strong);
+}
+table tbody tr {
+  border-bottom: 1px solid var(--brand-border);
+}
+
+/* === Code / mono ===
+   Fondo crema para inline code y bloques. */
+code, kbd, samp {
+  background: var(--brand-paper);
+  color: var(--brand-fg);
+  border-radius: 4px;
+  padding: 0.05em 0.35em;
+  font-size: 0.88em;
+}
+
+pre {
+  background: var(--brand-paper);
+  border: 1px solid var(--brand-border);
+  border-radius: 8px;
+}
+
+/* === Hero del dashboard ===
+   Para que `<h1>Dashboard</h1>` en `/` se vea como portada — opcional, se usa
+   con la clase .brand-hero en el container del título. */
+.brand-hero {
+  padding: 2rem 0 1.25rem;
+  border-bottom: 1px solid var(--brand-border);
+  margin-bottom: 1.75rem;
+}
+.brand-hero h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  margin: 0 0 0.5rem;
+  line-height: 1.05;
+}
+.brand-hero p {
+  margin: 0;
+  color: var(--brand-fg-muted);
+  font-size: 1.05rem;
+  max-width: 60ch;
+}
+
+/* === Selección ===
+   Highlight con accent lavanda. */
+::selection {
+  background: var(--brand-accent);
+  color: var(--brand-fg);
+}

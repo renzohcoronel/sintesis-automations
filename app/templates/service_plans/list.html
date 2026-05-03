@@ -51,6 +51,7 @@
     {% endfor %}
   </tbody>
 </table>
+{% with base_url=pager_base_url %}{% include "_components/pager.html" %}{% endwith %}
 {% else %}
 <article>
   <p>No hay planes definidos. Necesitás al menos uno antes de crear clientes.</p>

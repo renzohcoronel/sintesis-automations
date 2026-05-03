@@ -13,7 +13,7 @@
   <hgroup>
     <h1>Cycle #{{ cycle.id }}</h1>
     <p class="muted">
-      {{ pieces | length }} piezas · Cliente: <strong>{{ current_client.name }}</strong> ·
+      {{ paginator.total }} piezas · Cliente: <strong>{{ current_client.name }}</strong> ·
       {{ cycle.cycle_start }} → {{ cycle.cycle_end }} ·
       status {% with kind='cycle', status=cycle.status %}{% include "_components/status_badge.html" %}{% endwith %} ·
       generado {{ cycle.generated_at.strftime("%Y-%m-%d %H:%M") }}
@@ -57,7 +57,7 @@
 {% endif %}
 
 <section>
-  <h2>Piezas ({{ pieces | length }})</h2>
+  <h2>Piezas ({{ paginator.total }})</h2>
   {% if pieces %}
   <table>
     <thead>
@@ -85,6 +85,7 @@
       {% endfor %}
     </tbody>
   </table>
+  {% with base_url=pager_base_url %}{% include "_components/pager.html" %}{% endwith %}
   {% else %}
   <article class="error">
     <header><strong>Run sin piezas.</strong></header>

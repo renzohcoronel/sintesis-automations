@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" fill="none" role="img" aria-label="Síntesis">
+  <rect x="0" y="8" width="32" height="32" rx="7" fill="#161616"/>
+  <path d="M8 19c0-1.5 1.2-2.5 3-2.5h7c1.6 0 2.8 1 2.8 2.4 0 1.3-.9 2.1-2.7 2.4l-5 .7c-1.8.3-2.7 1.2-2.7 2.5 0 1.4 1.3 2.5 3 2.5h7.5" stroke="#fdfdfb" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="22" cy="30" r="1.4" fill="#bfcfff"/>
+  <text x="44" y="32"
+        font-family="'Clash Display','Inter',sans-serif"
+        font-weight="600"
+        font-size="22"
+        letter-spacing="-0.02em"
+        fill="#161616">síntesis</text>
+  <text x="172" y="32"
+        font-family="'Crimson Pro',Georgia,serif"
+        font-weight="500"
+        font-style="italic"
+        font-size="16"
+        fill="#777470">design</text>
+</svg>

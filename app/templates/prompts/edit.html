@@ -41,7 +41,7 @@
 
 {% if versions %}
 <section>
-  <h2>Historial de versiones (últimas {{ versions | length }})</h2>
+  <h2>Historial de versiones ({{ paginator.total }})</h2>
   <table>
     <thead>
       <tr><th>Versión</th><th>Fecha</th><th>Tamaño</th><th>Editor</th></tr>
@@ -57,6 +57,7 @@
       {% endfor %}
     </tbody>
   </table>
+  {% with base_url=pager_base_url %}{% include "_components/pager.html" %}{% endwith %}
 </section>
 {% endif %}
 {% endblock %}

@@ -12,7 +12,7 @@
 <hgroup>
   <h1>Runs de {{ current_client.name }}</h1>
   <p class="muted">
-    Cliente: <strong>{{ current_client.name }}</strong> · {{ runs | length }} runs registrados.
+    Cliente: <strong>{{ current_client.name }}</strong> · {{ paginator.total }} runs registrados.
     Cada run mapea a una ejecución del Workflow Agno (Analista → Ideador → Calendarizador → Copy).
   </p>
 </hgroup>
@@ -60,6 +60,7 @@
     {% endfor %}
   </tbody>
 </table>
+{% with base_url=pager_base_url %}{% include "_components/pager.html" %}{% endwith %}
 {% else %}
 <article>
   <p>Este cliente todavía no tiene runs.</p>

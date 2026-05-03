@@ -1,0 +1,69 @@
+{# Pager para listados paginados.
+
+Inputs (todos requeridos):
+  - paginator   : `app.api.services.pagination.Paginator`
+  - base_url    : path absoluto sin query string, ej. "/clients/nike/runs"
+
+Inputs opcionales:
+  - extra_params: dict[str, str] de query params a preservar (filtros futuros).
+                  `page` y `per_page` se ignoran si están — el partial los inyecta.
+
+Render:
+  « Anterior · Página X de Y · Siguiente »   |   Por página: [10|20|25|50|100]
+
+Ocultamiento:
+  El bloque entero se omite cuando total == 0 (no hay nada que paginar).
+  Cuando hay 1 sola página, igual se renderiza el selector de per_page para
+  que el operador pueda volver al default si subió per_page manualmente.
+#}
+{% if paginator.total > 0 %}
+{% set _params = (extra_params or {}).copy() %}
+{% set _ignored = _params.pop('page', None) %}
+{% set _ignored = _params.pop('per_page', None) %}
+{% set _extra_qs = '' %}
+{% if _params %}
+  {% for k, v in _params.items() %}{% set _extra_qs = _extra_qs ~ '&' ~ k ~ '=' ~ v %}{% endfor %}
+{% endif %}
+
+<nav class="pager" aria-label="Paginación">
+  <div class="pager-controls">
+    {% if paginator.has_prev %}
+      <a role="button" class="secondary outline pager-btn"
+         href="{{ base_url }}?page={{ paginator.page - 1 }}&per_page={{ paginator.per_page }}{{ _extra_qs }}"
+         aria-label="Página anterior">« Anterior</a>
+    {% else %}
+      <span class="pager-btn pager-btn-disabled" aria-disabled="true">« Anterior</span>
+    {% endif %}
+
+    <span class="pager-status">
+      Página <strong>{{ paginator.page }}</strong> de <strong>{{ paginator.pages }}</strong>
+      <small class="muted">· {{ paginator.total }} total</small>
+    </span>
+
+    {% if paginator.has_next %}
+      <a role="button" class="secondary outline pager-btn"
+         href="{{ base_url }}?page={{ paginator.page + 1 }}&per_page={{ paginator.per_page }}{{ _extra_qs }}"
+         aria-label="Página siguiente">Siguiente »</a>
+    {% else %}
+      <span class="pager-btn pager-btn-disabled" aria-disabled="true">Siguiente »</span>
+    {% endif %}
+  </div>
+
+  <form method="get" action="{{ base_url }}" class="pager-perpage">
+    {% for k, v in _params.items() %}
+      <input type="hidden" name="{{ k }}" value="{{ v }}">
+    {% endfor %}
+    <label for="per_page_select_{{ base_url | replace('/', '_') }}">
+      <small class="muted">Por página:</small>
+    </label>
+    <select id="per_page_select_{{ base_url | replace('/', '_') }}"
+            name="per_page"
+            onchange="this.form.submit()">
+      {% for opt in [10, 20, 25, 50, 100] %}
+      <option value="{{ opt }}" {% if opt == paginator.per_page %}selected{% endif %}>{{ opt }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button type="submit">Aplicar</button></noscript>
+  </form>
+</nav>
+{% endif %}

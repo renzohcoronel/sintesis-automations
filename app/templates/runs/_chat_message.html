@@ -1,7 +1,8 @@
 {# Un mensaje del chat de un workflow run.
    Variables: msg (ChatMessage). #}
 {% set p = msg.persona %}
-<article class="chat-msg chat-msg--{{ p.role }} chat-msg--{{ p.color }}{% if msg.is_error %} chat-msg--error{% endif %}">
+{% set highlight_io = msg.is_error or msg.schema_parse_failed %}
+<article class="chat-msg chat-msg--{{ p.role }} chat-msg--{{ p.color }}{% if msg.is_error or msg.schema_parse_failed %} chat-msg--error{% endif %}">
   <div class="chat-msg__avatar" aria-hidden="true">{{ p.emoji }}</div>
   <div class="chat-msg__body">
     <header class="chat-msg__header">
@@ -9,6 +10,9 @@
       <small class="chat-msg__step muted">· {{ msg.step_name }}</small>
       {% if msg.status %}
       <small class="chat-msg__status chat-msg__status--{{ msg.status | lower }}">· {{ msg.status }}</small>
+      {% endif %}
+      {% if msg.schema_parse_failed %}
+      <small class="chat-msg__status chat-msg__status--error">· schema parse failed</small>
       {% endif %}
       {% if msg.duration_seconds is not none %}
       <small class="muted">· {{ "%.2f"|format(msg.duration_seconds) }}s</small>
@@ -23,17 +27,39 @@
 
     {% if p.role == 'system' %}
       <p class="chat-msg__sysline">{{ msg.content }}</p>
-    {% elif msg.content %}
-      {% if msg.content | length > 240 %}
-      <details class="chat-msg__content">
-        <summary>{{ msg.content[:240] }}…</summary>
-        <pre>{{ msg.content }}</pre>
-      </details>
-      {% else %}
-      <p class="chat-msg__content">{{ msg.content }}</p>
-      {% endif %}
     {% else %}
-      <p class="muted"><em>(sin contenido)</em></p>
+      {# Output del agente. #}
+      {% if msg.schema_parse_failed %}
+        <p class="chat-msg__warning"><strong>Output vacío</strong> — el LLM no devolvió texto parseable contra el schema. Mirá el input para entender qué le pedimos.</p>
+      {% elif msg.content %}
+        {% if msg.content | length > 240 %}
+        <details class="chat-msg__content"{% if highlight_io %} open{% endif %}>
+          <summary><strong>Output</strong> — {{ msg.content[:200] }}…</summary>
+          <pre>{{ msg.content }}</pre>
+        </details>
+        {% else %}
+        <p class="chat-msg__content"><strong>Output:</strong> {{ msg.content }}</p>
+        {% endif %}
+      {% else %}
+        <p class="muted"><em>(sin output)</em></p>
+      {% endif %}
+
+      {# Respuesta cruda del LLM antes del schema parse. Solo aparece cuando
+         es distinta del content (típicamente: schema fail con texto del LLM). #}
+      {% if msg.raw_output %}
+      <details class="chat-msg__raw"{% if highlight_io %} open{% endif %}>
+        <summary><strong>Respuesta cruda del LLM</strong> (antes del parse · {{ msg.raw_output | length }} chars)</summary>
+        <pre>{{ msg.raw_output }}</pre>
+      </details>
+      {% endif %}
+
+      {# Input del agente — el prompt completo. Auto-expandido cuando algo falló. #}
+      {% if msg.input_text %}
+      <details class="chat-msg__input"{% if highlight_io %} open{% endif %}>
+        <summary><strong>Input</strong> ({{ msg.input_text | length }} chars)</summary>
+        <pre>{{ msg.input_text }}</pre>
+      </details>
+      {% endif %}
     {% endif %}
   </div>
 </article>

@@ -2,48 +2,113 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, templates
+from app.api.services.pagination import Paginator
 from app.core.logging import get_logger
+from app.db.models.prompt import Prompt
 from app.db.repositories import prompt_repo
 
 logger = get_logger(__name__)
 router = APIRouter()
 
 MAX_PROMPT_BYTES = 200 * 1024  # 200 KB por prompt
+PROMPTS_PER_PAGE = 25
+PROMPT_VERSIONS_PER_PAGE = 10
 
 
-@router.get("/prompts", response_class=HTMLResponse)
-def list_prompts(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
-    prompts = prompt_repo.list_all(db)
-    return templates.TemplateResponse(
-        request=request,
-        name="prompts/list.html",
-        context={"prompts": prompts},
-    )
-
-
-@router.get("/prompts/{name:path}/edit", response_class=HTMLResponse)
-def edit_prompt_form(
-    name: str, request: Request, db: Session = Depends(get_db)
+def _render_edit(
+    request: Request,
+    db: Session,
+    *,
+    prompt: Prompt,
+    content: str,
+    versions_page: int | None,
+    versions_per_page: int | None,
+    form_error: str | None = None,
+    status_code: int = 200,
 ) -> HTMLResponse:
-    prompt = prompt_repo.get_by_name(db, name)
-    if prompt is None:
-        raise HTTPException(status_code=404, detail=f"Prompt '{name}' no encontrado")
-    versions = prompt_repo.list_versions(db, name, limit=10)
+    versions_total = prompt_repo.count_versions(db, prompt.name)
+    versions_paginator = Paginator.build(
+        page=versions_page,
+        per_page=versions_per_page,
+        total=versions_total,
+        default_per_page=PROMPT_VERSIONS_PER_PAGE,
+    )
+    versions = prompt_repo.list_versions(
+        db,
+        prompt.name,
+        limit=versions_paginator.limit,
+        offset=versions_paginator.offset,
+    )
     return templates.TemplateResponse(
         request=request,
         name="prompts/edit.html",
         context={
             "prompt": prompt,
-            "content": prompt.content,
+            "content": content,
             "versions": versions,
-            "form_error": None,
+            "form_error": form_error,
             "max_bytes": MAX_PROMPT_BYTES,
+            "paginator": versions_paginator,
+            "pager_base_url": f"/prompts/{prompt.name}/edit",
         },
+        status_code=status_code,
+    )
+
+
+@router.get("/prompts", response_class=HTMLResponse)
+def list_prompts(
+    request: Request,
+    page: int | None = Query(None, ge=1),
+    per_page: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    total = db.execute(select(func.count(Prompt.name))).scalar_one()
+    paginator = Paginator.build(
+        page=page, per_page=per_page, total=int(total),
+        default_per_page=PROMPTS_PER_PAGE,
+    )
+    prompts = list(
+        db.execute(
+            select(Prompt)
+            .order_by(Prompt.name)
+            .offset(paginator.offset)
+            .limit(paginator.limit)
+        ).scalars()
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="prompts/list.html",
+        context={
+            "prompts": prompts,
+            "paginator": paginator,
+            "pager_base_url": "/prompts",
+        },
+    )
+
+
+@router.get("/prompts/{name:path}/edit", response_class=HTMLResponse)
+def edit_prompt_form(
+    name: str,
+    request: Request,
+    page: int | None = Query(None, ge=1),
+    per_page: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    prompt = prompt_repo.get_by_name(db, name)
+    if prompt is None:
+        raise HTTPException(status_code=404, detail=f"Prompt '{name}' no encontrado")
+    return _render_edit(
+        request, db,
+        prompt=prompt,
+        content=prompt.content,
+        versions_page=page,
+        versions_per_page=per_page,
     )
 
 
@@ -70,17 +135,13 @@ def edit_prompt(
         )
 
     if error:
-        versions = prompt_repo.list_versions(db, name, limit=10)
-        return templates.TemplateResponse(
-            request=request,
-            name="prompts/edit.html",
-            context={
-                "prompt": existing,
-                "content": cleaned,
-                "versions": versions,
-                "form_error": error,
-                "max_bytes": MAX_PROMPT_BYTES,
-            },
+        return _render_edit(
+            request, db,
+            prompt=existing,
+            content=cleaned,
+            versions_page=None,
+            versions_per_page=None,
+            form_error=error,
             status_code=422,
         )
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date as date_type
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.models.content_piece import ContentPiece
@@ -61,6 +61,29 @@ def get_by_cycle(db: Session, cycle_id: int) -> list[ContentPiece]:
         .order_by(ContentPiece.date, ContentPiece.id)
     )
     return list(db.execute(stmt).scalars())
+
+
+def get_by_cycle_paginated(
+    db: Session, cycle_id: int, *, offset: int, limit: int
+) -> list[ContentPiece]:
+    stmt = (
+        select(ContentPiece)
+        .where(ContentPiece.cycle_id == cycle_id)
+        .order_by(ContentPiece.date, ContentPiece.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(db.execute(stmt).scalars())
+
+
+def count_by_cycle(db: Session, cycle_id: int) -> int:
+    return int(
+        db.execute(
+            select(func.count(ContentPiece.id)).where(
+                ContentPiece.cycle_id == cycle_id
+            )
+        ).scalar_one()
+    )
 
 
 def approve_with_override(
