@@ -2,8 +2,8 @@
 
 Las funciones de lectura envuelven `OperationalError` para que la app levante
 incluso si Alembic no se aplicó todavía (bootstrap path documentado en
-CLAUDE.md). En ese escenario, devuelven `None`/`{}` y el caller cae a su
-fallback (env / constant).
+CLAUDE.md). En ese escenario, devuelven `None`/`{}` y el caller trata el
+valor como "no configurado" (no hay env fallback — SQLite es source-of-truth).
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def get_all(db: Session) -> dict[str, str]:
 
 def upsert(db: Session, *, name: str, value: str) -> AppSettings:
     """Inserta o actualiza una setting. Persiste empty string si caller lo pide
-    (sentinel "explicit clear" — ver Key Technical Decisions del plan)."""
+    (significa "sin valor configurado" — equivalente a row ausente)."""
     existing = db.get(AppSettings, name)
     if existing is None:
         row = AppSettings(name=name, value=value)

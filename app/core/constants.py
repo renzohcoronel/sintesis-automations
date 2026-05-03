@@ -28,6 +28,15 @@ Provider = Literal["anthropic", "openai", "openrouter"]
 
 PROVIDERS: tuple[Provider, ...] = ("anthropic", "openai", "openrouter")
 
+# Display label canónico por provider. Usado por la UI (/settings, dashboard)
+# y mensajes de error. Sumar un provider obliga a actualizar este dict en el
+# mismo lugar que `PROVIDERS` y `MODEL_CATALOG`.
+PROVIDER_LABELS: dict[Provider, str] = {
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "openrouter": "OpenRouter",
+}
+
 
 class ModelEntry(TypedDict):
     id: str
@@ -46,6 +55,7 @@ MODEL_CATALOG: dict[Provider, list[ModelEntry]] = {
         {"id": "o3-mini", "display_name": "o3-mini"},
     ],
     "openrouter": [
+        # Pagos (provee acceso a modelos de los grandes con un solo billing)
         {"id": "anthropic/claude-3.5-sonnet", "display_name": "Claude 3.5 Sonnet (via OpenRouter)"},
         {"id": "openai/gpt-4o", "display_name": "GPT-4o (via OpenRouter)"},
         {"id": "openai/gpt-4o-mini", "display_name": "GPT-4o mini (via OpenRouter)"},
@@ -56,6 +66,46 @@ MODEL_CATALOG: dict[Provider, list[ModelEntry]] = {
         {
             "id": "google/gemini-2.0-flash-exp",
             "display_name": "Gemini 2.0 Flash (via OpenRouter)",
+        },
+        # Free tier — ranked por popularidad/votos en OpenRouter (May 2026).
+        # Atención: no todos los free models soportan structured output (Pydantic
+        # output_schema); si el run falla con error de schema, el operador puede
+        # cambiar el modelo desde /settings sin tocar código.
+        {
+            "id": "tencent/hy3-preview:free",
+            "display_name": "Hy3 Preview — free (Tencent, #1 OpenRouter)",
+        },
+        {
+            "id": "openai/gpt-oss-120b:free",
+            "display_name": "GPT-OSS 120B — free (OpenAI open weights)",
+        },
+        {
+            "id": "openai/gpt-oss-20b:free",
+            "display_name": "GPT-OSS 20B — free (OpenAI open weights)",
+        },
+        {
+            "id": "qwen/qwen3-coder:free",
+            "display_name": "Qwen3 Coder — free (top free coding model)",
+        },
+        {
+            "id": "z-ai/glm-4.5-air:free",
+            "display_name": "GLM 4.5 Air — free (Z.ai)",
+        },
+        {
+            "id": "meta-llama/llama-3.3-70b-instruct:free",
+            "display_name": "Llama 3.3 70B Instruct — free (Meta)",
+        },
+        {
+            "id": "google/gemma-4-26b-a4b-it:free",
+            "display_name": "Gemma 4 26B (a4b) IT — free (Google)",
+        },
+        {
+            "id": "google/gemma-4-31b-it:free",
+            "display_name": "Gemma 4 31B IT — free (Google)",
+        },
+        {
+            "id": "nvidia/nemotron-3-super-120b-a12b:free",
+            "display_name": "Nemotron 3 Super 120B — free (Nvidia)",
         },
     ],
 }

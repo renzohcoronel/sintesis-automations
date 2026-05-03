@@ -13,8 +13,10 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, templates
+from app.api.services.run_chat import build_chat_timeline
 from app.core.exceptions import ClientNotFoundError
 from app.db.models.agent_run import AgentRun
+from app.db.models.client import Client
 from app.db.repositories import client_repo
 
 router = APIRouter()
@@ -38,4 +40,25 @@ def list_runs(
         request=request,
         name="runs/list.html",
         context={"current_client": client, "runs": runs},
+    )
+
+
+@router.get("/runs/{run_id}/chat", response_class=HTMLResponse)
+def run_chat(
+    run_id: int, request: Request, db: Session = Depends(get_db)
+) -> HTMLResponse:
+    """Chat-replay del workflow run: agentes y executors como una conversación."""
+    run = db.get(AgentRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Run {run_id} no encontrado")
+    client = db.get(Client, run.client_id) if run.client_id is not None else None
+    timeline = build_chat_timeline(db, run)
+    return templates.TemplateResponse(
+        request=request,
+        name="runs/chat.html",
+        context={
+            "current_client": client,
+            "run": run,
+            "timeline": timeline,
+        },
     )

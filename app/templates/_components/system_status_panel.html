@@ -3,8 +3,8 @@
 Espera 3 dicts en el contexto, cada uno con `status` ('ok'|'warning'|'unknown')
 y `detail` (str). El handler arma el dict — el template solo renderiza.
 
-  - key_status        : ANTHROPIC_API_KEY configurada
-  - model_status      : modelo activo (DEFAULT_MODEL o resolved)
+  - key_status        : api_key del provider activo (resuelta de SQLite)
+  - model_status      : provider + modelo resuelto (catalog.display_name si existe)
   - scheduler_status  : APScheduler corriendo + job programado
 #}
 <aside class="system-status-panel" aria-label="Estado del sistema">

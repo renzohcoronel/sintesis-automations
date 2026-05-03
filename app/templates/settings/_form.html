@@ -23,7 +23,7 @@
         {% if key_last_saved[provider] %}· última actualización: {{ key_last_saved[provider] }} UTC{% endif %}
       </p>
       <label for="api-key-{{ provider }}">
-        Nueva key (o dejar igual para no validar contra {{ provider_labels[provider] }})
+        Nueva key (dejar vacío para no tocar la guardada)
         <input
           id="api-key-{{ provider }}"
           name="{{ provider }}_api_key"
@@ -41,8 +41,9 @@
         onclick="(function(b){var i=document.getElementById(b.dataset.target);i.type=(i.type==='password'?'text':'password');b.textContent=(i.type==='password'?'Mostrar':'Ocultar');})(this)"
       >Mostrar</button>
       <label>
-        <input type="checkbox" name="confirm_clear_{{ provider }}" value="1">
-        Confirmo borrar la key de {{ provider_labels[provider] }} (vaciar el campo arriba + tildar esta casilla = explicit clear; sin fallback al env)
+        <input type="checkbox" name="remove_{{ provider }}_key" value="1">
+        Remover la key guardada de {{ provider_labels[provider] }} al guardar
+        (no se puede combinar con escribir una nueva en el mismo campo).
       </label>
     </fieldset>
     {% endfor %}
@@ -52,8 +53,9 @@
       <p class="muted">
         Actual resuelto: <code>{{ provider_labels[provider_current] }}</code> /
         <code>{{ model_id_current }}</code>.
-        El env <code>AGENT_MODEL_*</code> sigue teniendo precedencia si está seteado
-        (formato <code>provider:model</code> o solo <code>model</code> para Anthropic).
+        El env <code>AGENT_MODEL_*</code> per-agente puede sobrescribir esto si
+        está seteado (formato <code>provider:model</code> o solo <code>model</code>
+        para Anthropic — override deliberado, no fallback de credenciales).
       </p>
       <label for="provider-select">
         Provider

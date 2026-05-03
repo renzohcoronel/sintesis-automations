@@ -83,6 +83,23 @@ def attach_cycle_id(db: Session, run_id: int, cycle_id: int) -> AgentRun | None:
     return run
 
 
+def set_agno_session_id(db: Session, run_id: int, session_id: str) -> AgentRun | None:
+    """Persiste el session_id que el strategy_runner generó para Agno.
+
+    Permite que la UI del chat-replay reconstruya el detalle del workflow run
+    sin escanear `agno_sessions` por LIKE.
+    """
+    run = db.get(AgentRun, run_id)
+    if run is None:
+        return None
+    metadata = dict(run.metadata_json or {})
+    metadata["agno_session_id"] = session_id
+    run.metadata_json = metadata
+    db.commit()
+    db.refresh(run)
+    return run
+
+
 def set_model_snapshot(
     db: Session, run_id: int, snapshot: dict[str, Any]
 ) -> AgentRun | None:

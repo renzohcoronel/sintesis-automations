@@ -206,3 +206,137 @@
 .tree-node--running  > summary .tree-glyph { color: var(--pico-color-blue-500, #3b82f6); }
 
 .agent-message { margin-bottom: 0.75rem; }
+
+/* === Chat-replay del workflow run ===
+   Cada step LLM es un "personaje" con avatar + bubble; los executors Python
+   son mensajes de sistema más chicos. Color por agente; rojo para errores. */
+.chat-minimap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.75rem 0 1.25rem;
+}
+.chat-minimap__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.85em;
+  font-weight: 600;
+  background: var(--pico-secondary-background);
+  border: 1px solid var(--pico-muted-border-color);
+}
+.chat-minimap__pill--blue   { border-color: #3b82f6; color: #1e40af; }
+.chat-minimap__pill--amber  { border-color: #f59e0b; color: #92400e; }
+.chat-minimap__pill--green  { border-color: #10b981; color: #065f46; }
+.chat-minimap__pill--pink   { border-color: #ec4899; color: #9d174d; }
+.chat-minimap__pill--orange { border-color: #f97316; color: #9a3412; }
+.chat-minimap__pill--gray   { border-color: #9ca3af; color: #374151; }
+.chat-minimap__pill--error  { background: #fee2e2; border-color: #ef4444; color: #991b1b; }
+
+.chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
+}
+
+.chat-msg {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr;
+  gap: 0.65rem;
+  padding: 0.6rem 0.8rem;
+  margin: 0;
+  border-radius: 10px;
+  border-left: 4px solid var(--pico-muted-border-color);
+  background: var(--pico-card-background-color);
+}
+.chat-msg__avatar {
+  font-size: 1.5rem;
+  line-height: 1;
+  width: 2.4rem;
+  height: 2.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--pico-secondary-background);
+}
+.chat-msg__body { min-width: 0; }
+.chat-msg__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin-bottom: 0.25rem;
+}
+.chat-msg__author { font-size: 0.95em; }
+.chat-msg__step  { font-family: var(--pico-font-family-monospace); font-size: 0.75em; }
+.chat-msg__content {
+  margin: 0;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.chat-msg__content pre {
+  margin: 0.5rem 0 0;
+  padding: 0.6rem;
+  background: var(--pico-secondary-background);
+  border-radius: 6px;
+  font-size: 0.82em;
+  max-height: 32rem;
+  overflow: auto;
+}
+.chat-msg__content summary { cursor: pointer; }
+.chat-msg__sysline { margin: 0; font-size: 0.9em; color: var(--pico-muted-color); }
+
+/* Color por agente (border + tinte sutil del avatar). */
+.chat-msg--blue   { border-left-color: #3b82f6; }
+.chat-msg--blue   .chat-msg__avatar { background: #dbeafe; }
+.chat-msg--amber  { border-left-color: #f59e0b; }
+.chat-msg--amber  .chat-msg__avatar { background: #fef3c7; }
+.chat-msg--green  { border-left-color: #10b981; }
+.chat-msg--green  .chat-msg__avatar { background: #d1fae5; }
+.chat-msg--pink   { border-left-color: #ec4899; }
+.chat-msg--pink   .chat-msg__avatar { background: #fce7f3; }
+.chat-msg--orange { border-left-color: #f97316; }
+.chat-msg--orange .chat-msg__avatar { background: #ffedd5; }
+.chat-msg--gray   { border-left-color: #9ca3af; }
+
+/* Mensajes de sistema: más compactos, sin fondo de card. */
+.chat-msg--system {
+  background: transparent;
+  border-left-color: #d1d5db;
+  padding: 0.2rem 0.5rem;
+}
+.chat-msg--system .chat-msg__avatar {
+  background: transparent;
+  font-size: 1.1rem;
+  width: 2.4rem; height: 2.4rem;
+}
+
+/* Error: borde y fondo rojos para que salte a la vista. */
+.chat-msg--error {
+  border-left-color: #ef4444 !important;
+  background: #fef2f2;
+}
+.chat-msg--error .chat-msg__avatar { background: #fee2e2; }
+
+.chat-msg__status {
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.7em;
+}
+.chat-msg__status--completed { color: #047857; }
+.chat-msg__status--error     { color: #b91c1c; }
+.chat-msg__status--running   { color: #2563eb; }
+.chat-msg__status--pending   { color: #6b7280; }
+
+.chat-error-detail {
+  margin-top: 1.5rem;
+  padding: 0.6rem 0.8rem;
+  background: #fef2f2;
+  border-radius: 6px;
+}
+.chat-error-detail summary { cursor: pointer; color: #991b1b; font-weight: 600; }
+.chat-error-detail pre { margin-top: 0.5rem; white-space: pre-wrap; word-wrap: break-word; }

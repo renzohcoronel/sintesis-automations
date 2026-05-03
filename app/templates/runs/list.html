@@ -33,7 +33,7 @@
   <tbody>
     {% for run in runs %}
     <tr>
-      <td>#{{ run.id }}</td>
+      <td><a href="/runs/{{ run.id }}/chat">#{{ run.id }}</a></td>
       <td>{% with kind='run', status=run.status %}{% include "_components/status_badge.html" %}{% endwith %}</td>
       <td>{{ run.started_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
       <td>

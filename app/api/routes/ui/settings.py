@@ -5,12 +5,12 @@ async con timeout. El POST **siempre devuelve 200** (patrón `pieces/_edit_form.
 los errores van como `form_error` en el contexto del template re-renderizado,
 porque HTMX por defecto no hace swap en respuestas non-2xx.
 
-Multi-provider (U5):
-- 3 slots de API key (uno por provider) en `app_settings`, todos con la misma
-  asimetría is-not-None vs falsy (`""` = explicit clear, no fallback al env).
+Multi-provider:
+- 3 slots de API key (uno por provider) en `app_settings`, source-of-truth
+  absoluta (no env fallback). Vaciar el campo + guardar = remover la key.
 - `default_provider` + `default_model` cross-validados al guardar.
-- Validación al guardar replica el patrón Anthropic para los tres providers
-  (OpenRouter usa AsyncOpenAI con base_url).
+- Validación al guardar contra el provider real (Anthropic SDK / AsyncOpenAI
+  con o sin base_url para OpenAI/OpenRouter).
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ from app.agents.base import resolve_runtime_settings
 from app.api.deps import get_db, templates
 from app.core.constants import (
     MODEL_CATALOG,
+    PROVIDER_LABELS,
     PROVIDERS,
     ModelEntry,
     Provider,
@@ -62,26 +63,16 @@ router = APIRouter()
 VALIDATE_TIMEOUT_S = 5.0
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
-# Mapeo `provider → label legible` para mensajes de error consistentes.
-_PROVIDER_LABEL: dict[Provider, str] = {
-    "anthropic": "Anthropic",
-    "openai": "OpenAI",
-    "openrouter": "OpenRouter",
-}
-
 
 def _mask_api_key(value: str | None) -> str:
     """Render seguro de la key actual para mostrar al operador.
 
-    - None       → "(no seteada)"
-    - ""         → "(borrada explícitamente)"  — explicit clear (no fallback al env)
+    - None / ""  → "(no seteada)" — sin distinguir fuentes (SQLite es la única)
     - <8 chars   → "***" (no exponer cleartext, pero indicar que algo hay)
     - >=8 chars  → "<prefijo>...<sufijo>" mostrando 7 prefijo + 4 sufijo
     """
-    if value is None:
+    if not value:
         return "(no seteada)"
-    if value == "":
-        return "(borrada explícitamente)"
     if len(value) < 8:
         return "***"
     return f"{value[:7]}...{value[-4:]}"
@@ -104,8 +95,10 @@ def _build_context(
     """Arma el contexto para renderizar el form.
 
     `keys_typed` / `provider_typed` / `model_typed` permiten retener los valores
-    tipeados tras un error de validación (R2: "retiene typed value"). En el GET
-    inicial son None, en POST con error son los valores del request.
+    tipeados tras un error de validación. En el GET inicial son None y los
+    inputs de password se renderizan vacíos — el `key_masks` ya comunica "hay
+    una key seteada"; pre-popular el `value` con la cleartext de SQLite expone
+    los secretos en el DOM y permite wipes accidentales por Ctrl+A+Delete.
     """
     settings_map = app_settings_repo.get_all(db)
     stored_keys: dict[Provider, str | None] = {
@@ -128,11 +121,13 @@ def _build_context(
 
     return {
         "providers": PROVIDERS,
-        "provider_labels": _PROVIDER_LABEL,
+        "provider_labels": PROVIDER_LABELS,
         "key_masks": {p: _mask_api_key(stored_keys[p]) for p in PROVIDERS},
-        "key_values": {
-            p: keys_typed.get(p, stored_keys[p] or "") for p in PROVIDERS
-        },
+        # `key_values` solo retiene el valor tipeado del POST (al re-renderizar
+        # tras un error). En el GET inicial todos los campos van vacíos — la
+        # key stored sigue ahí, sin tocar; vaciar + guardar la remueve, dejar
+        # vacío + guardar (sin cambiar nada más) la deja como está.
+        "key_values": {p: keys_typed.get(p, "") for p in PROVIDERS},
         "key_last_saved": {
             p: (
                 row.updated_at.strftime("%Y-%m-%d %H:%M:%S")
@@ -269,29 +264,36 @@ async def settings_save(
     openrouter_api_key: str = Form(default=""),
     default_provider: str = Form(default=""),
     default_model: str = Form(default=""),
-    confirm_clear_anthropic: str = Form(default=""),
-    confirm_clear_openai: str = Form(default=""),
-    confirm_clear_openrouter: str = Form(default=""),
+    remove_anthropic_key: str = Form(default=""),
+    remove_openai_key: str = Form(default=""),
+    remove_openrouter_key: str = Form(default=""),
 ) -> HTMLResponse:
     """Guarda la configuración. **Siempre devuelve 200**: errores en contexto.
 
+    Semántica de keys:
+      - Campo vacío + sin tildar "Remover" → no toca la key (la stored se mantiene).
+      - Campo con valor → valida contra el provider; ok/unreachable persiste, rejected bloquea.
+      - Tildar "Remover key de X" → la key se borra (se persiste como "").
+      - Tildar "Remover" + escribir un valor en el mismo provider → form_error
+        (intent ambiguo, evita perder data por click accidental).
+
     Flujo (fail-fast antes de tocar SQLite o llamar a providers):
-      1. Validar `default_provider` ∈ PROVIDERS (defensa contra dropdown manipulado).
-      2. Validar `default_model` ∈ MODEL_CATALOG[default_provider] (cross-validation R11).
-      3. Validar que el provider activo tenga key (R10) — considerando typed value + stored row.
-      4. Para cada key que cambió y vino vacía sin confirm → form_error.
-      5. Para cada key que cambió y no vino vacía → validar contra el provider; rejected bloquea.
-      6. Persistir provider, model y las keys que pasaron validación.
+      1. `default_provider` ∈ PROVIDERS.
+      2. `default_model` ∈ MODEL_CATALOG[default_provider].
+      3. Provider activo no se queda sin key (typed nuevo, stored no vacío, y no
+         estamos por borrarla).
+      4. Validar las keys nuevas contra cada provider; un rejected bloquea todo.
+      5. Persistir provider, model y key updates.
     """
     typed_keys_raw: dict[Provider, str] = {
         "anthropic": anthropic_api_key.strip(),
         "openai": openai_api_key.strip(),
         "openrouter": openrouter_api_key.strip(),
     }
-    confirm_clear: dict[Provider, bool] = {
-        "anthropic": confirm_clear_anthropic == "1",
-        "openai": confirm_clear_openai == "1",
-        "openrouter": confirm_clear_openrouter == "1",
+    remove_key: dict[Provider, bool] = {
+        "anthropic": remove_anthropic_key == "1",
+        "openai": remove_openai_key == "1",
+        "openrouter": remove_openrouter_key == "1",
     }
     typed_provider = default_provider.strip()
     typed_model = default_model.strip()
@@ -318,66 +320,65 @@ async def settings_save(
     if typed_model not in catalog_ids:
         return _err(
             f"Modelo {typed_model!r} no pertenece al provider "
-            f"{_PROVIDER_LABEL[active_provider]}."
+            f"{PROVIDER_LABELS[active_provider]}."
         )
 
-    # 3. Stored state para detectar cambios y resolver "key disponible para el active_provider"
+    # 3. Intent ambiguo: tildar "Remover" + escribir valor en el mismo provider.
+    for p in PROVIDERS:
+        if remove_key[p] and typed_keys_raw[p]:
+            return _err(
+                f"Para {PROVIDER_LABELS[p]} pediste remover la key Y escribiste "
+                f"un valor — elegí una sola acción."
+            )
+
+    # 4. Stored state.
     stored_keys: dict[Provider, str | None] = {
         p: app_settings_repo.get(db, f"{p}_api_key") for p in PROVIDERS
     }
     stored_provider = app_settings_repo.get(db, "default_provider")
     stored_model = app_settings_repo.get(db, "default_model")
 
-    key_changed: dict[Provider, bool] = {
-        p: typed_keys_raw[p] != (stored_keys[p] or "") for p in PROVIDERS
-    }
     provider_changed = active_provider != (stored_provider or "")
     model_changed = typed_model != (stored_model or "")
 
-    # 4. Explicit-clear: si una key vino vacía y cambió, requiere confirm.
-    for p in PROVIDERS:
-        if not typed_keys_raw[p] and key_changed[p] and not confirm_clear[p]:
-            return _err(
-                f"Para borrar la key de {_PROVIDER_LABEL[p]} tildá la casilla de "
-                f"confirmación. El sistema fallará con error de auth para ese "
-                f"provider hasta que se setee una nueva."
-            )
-
-    # 5. Provider activo debe tener key disponible (R10).
-    # `key_disponible` = (typed no vacío) OR (stored es no-None y no-vacío).
+    # 5. Provider activo no puede quedarse sin key (R10):
+    #   - typed_for_active no vacío (la nueva key)
+    #   - stored_for_active no vacío Y no la estamos por remover
     typed_for_active = typed_keys_raw[active_provider]
-    stored_for_active = stored_keys[active_provider]
-    key_disponible = bool(typed_for_active) or bool(stored_for_active)
-    if not key_disponible:
+    stored_for_active = stored_keys[active_provider] or ""
+    will_have_key = bool(typed_for_active) or (
+        bool(stored_for_active) and not remove_key[active_provider]
+    )
+    if not will_have_key:
         return _err(
-            f"La key de {_PROVIDER_LABEL[active_provider]} está vacía — no podés "
-            f"activar ese provider sin una key válida. Cargá la key abajo y volvé "
-            f"a guardar."
+            f"La key de {PROVIDER_LABELS[active_provider]} quedaría vacía — no podés "
+            f"activar ese provider sin una key. Cargá la key abajo y volvé a guardar."
         )
 
-    # 6. Validar las keys que cambiaron y no son vacías. Recolectar warnings; un
-    # solo `rejected` bloquea todo (no save parcial de provider/model con keys
-    # rotas).
+    # 6. Validar las keys nuevas (typed no vacío) y construir el set de upserts.
+    # Las keys con typed vacío y sin remove_key no se tocan.
     warnings: list[str] = []
-    validated_keys: dict[Provider, str] = {}  # keys que pasaron validación y se persisten
+    validated_keys: dict[Provider, str] = {}
     for p in PROVIDERS:
-        if not key_changed[p]:
+        if remove_key[p]:
+            # Solo persistir el remove si la stored realmente tenía algo, sino es no-op.
+            if stored_keys[p]:
+                validated_keys[p] = ""
             continue
         if not typed_keys_raw[p]:
-            # explicit clear (ya confirmado en step 4)
-            validated_keys[p] = ""
-            continue
+            continue  # campo vacío sin remove → no tocar
+        if typed_keys_raw[p] == stored_keys[p]:
+            continue  # mismo valor que stored → no re-validar
         outcome, detail = await _validate_key_for(p, typed_keys_raw[p])
         if outcome == "rejected":
-            return _err(detail or f"{_PROVIDER_LABEL[p]} rechazó la key.")
+            return _err(detail or f"{PROVIDER_LABELS[p]} rechazó la key.")
         if outcome == "unreachable":
             warnings.append(
-                f"{_PROVIDER_LABEL[p]}: {detail} — guardada sin validar."
+                f"{PROVIDER_LABELS[p]}: {detail} — guardada sin validar."
             )
         validated_keys[p] = typed_keys_raw[p]
 
-    # 7. Persistir. Orden: keys → provider → model. Cualquier write parcial es
-    # internamente consistente (la cross-validation ya pasó).
+    # 7. Persistir.
     for p, value in validated_keys.items():
         app_settings_repo.upsert(db, name=f"{p}_api_key", value=value)
     if provider_changed:

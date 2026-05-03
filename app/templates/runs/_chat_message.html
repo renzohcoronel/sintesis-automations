@@ -1,0 +1,39 @@
+{# Un mensaje del chat de un workflow run.
+   Variables: msg (ChatMessage). #}
+{% set p = msg.persona %}
+<article class="chat-msg chat-msg--{{ p.role }} chat-msg--{{ p.color }}{% if msg.is_error %} chat-msg--error{% endif %}">
+  <div class="chat-msg__avatar" aria-hidden="true">{{ p.emoji }}</div>
+  <div class="chat-msg__body">
+    <header class="chat-msg__header">
+      <strong class="chat-msg__author">{{ p.label }}</strong>
+      <small class="chat-msg__step muted">· {{ msg.step_name }}</small>
+      {% if msg.status %}
+      <small class="chat-msg__status chat-msg__status--{{ msg.status | lower }}">· {{ msg.status }}</small>
+      {% endif %}
+      {% if msg.duration_seconds is not none %}
+      <small class="muted">· {{ "%.2f"|format(msg.duration_seconds) }}s</small>
+      {% endif %}
+      {% if msg.tokens %}
+      <small class="muted">· {{ msg.tokens }} tokens</small>
+      {% endif %}
+      {% if msg.model %}
+      <small class="muted">· {{ msg.model }}</small>
+      {% endif %}
+    </header>
+
+    {% if p.role == 'system' %}
+      <p class="chat-msg__sysline">{{ msg.content }}</p>
+    {% elif msg.content %}
+      {% if msg.content | length > 240 %}
+      <details class="chat-msg__content">
+        <summary>{{ msg.content[:240] }}…</summary>
+        <pre>{{ msg.content }}</pre>
+      </details>
+      {% else %}
+      <p class="chat-msg__content">{{ msg.content }}</p>
+      {% endif %}
+    {% else %}
+      <p class="muted"><em>(sin contenido)</em></p>
+    {% endif %}
+  </div>
+</article>

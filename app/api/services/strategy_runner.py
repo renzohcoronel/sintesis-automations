@@ -72,18 +72,29 @@ async def run_workflow_for_run(
     Pensado para ser llamado desde un BackgroundTask o desde el cron — abre
     su propia `SessionLocal()` para los updates al row, independiente de la
     sesión que creó el row.
+
+    Cualquier excepción (build-time o runtime) marca el `agent_run` como
+    failed antes de re-raisear. `build_content_workflow` puede levantar
+    `ConfigurationError` si SQLite no tiene key del provider activo — ese
+    error también tiene que terminar en el row failed, sino el run queda
+    colgado en 'running' y bloquea retries por 30 min.
     """
-    workflow = build_content_workflow()
-    workflow_input = {
-        "agent_run_id": agent_run_id,
-        "client_id": client_id,
-        "weekly_trends": weekly_trends or [],
-        "commercial_dates": commercial_dates or [],
-        "cycle_focus": cycle_focus,
-        "cycle_pillars": cycle_pillars or [],
-    }
-    session_id = f"agent_run_{agent_run_id}_{uuid.uuid4().hex[:8]}"
     try:
+        workflow = build_content_workflow()
+        workflow_input = {
+            "agent_run_id": agent_run_id,
+            "client_id": client_id,
+            "weekly_trends": weekly_trends or [],
+            "commercial_dates": commercial_dates or [],
+            "cycle_focus": cycle_focus,
+            "cycle_pillars": cycle_pillars or [],
+        }
+        session_id = f"agent_run_{agent_run_id}_{uuid.uuid4().hex[:8]}"
+        db_meta = SessionLocal()
+        try:
+            agent_run_repo.set_agno_session_id(db_meta, agent_run_id, session_id)
+        finally:
+            db_meta.close()
         result = await workflow.arun(input=workflow_input, session_id=session_id)
     except Exception as exc:  # noqa: BLE001
         logger.error(

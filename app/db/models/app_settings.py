@@ -1,9 +1,10 @@
 """Modelo AppSettings: KV plano para configuración runtime.
 
-Pensado para chequeos de configuración que sobreviven entre reinicios sin
-forzar editar `.env`. Por ahora cubre `anthropic_api_key` y `default_model`
-(F2.R1/R7); diseñado para extenderse a otras claves simples sin tablas
-adicionales. No tiene tabla `_versions` — la rotación de la API key no
+Source-of-truth para credenciales de LLM y selección de provider/modelo.
+Sin fallback al env: si la row no existe o está vacía, el provider está
+sin configurar y los runs fallan con `ConfigurationError` antes del primer
+arun. Cubre `{anthropic,openai,openrouter}_api_key`, `default_provider`,
+`default_model`. No tiene tabla `_versions` — la rotación de la API key no
 necesita audit log.
 """
 

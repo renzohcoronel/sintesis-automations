@@ -7,10 +7,18 @@ y `provider` son **requeridos** en `model_for()` y `base_agent_kwargs()` —
 sin default-None — para que mypy capture call sites que olviden propagar el
 snapshot.
 
+Source-of-truth para credenciales: SQLite `app_settings` exclusivamente. **No
+hay fallback al env**: si la row del provider activo no existe o está vacía,
+`model_for()` levanta `ConfigurationError` antes de construir el modelo. Eso
+impide el fallback implícito que hace el SDK de Agno (`api_key or getenv(...)`)
+y le da al operador un error claro: "configurá la key desde /settings".
+
 Multi-provider: `model_for()` despacha entre `Claude`, `OpenAIChat` y
 `OpenRouter` según el `provider` resuelto. El env override `AGENT_MODEL_*`
 acepta `provider:model` (ej. `openai:gpt-4o`); valor sin prefijo se interpreta
-como Anthropic por compat con overrides existentes.
+como Anthropic por compat con overrides existentes. Esto NO es fallback al
+env — es un mecanismo de override deliberado per-agent que toma precedencia
+sobre la SQLite.
 """
 
 from __future__ import annotations
@@ -24,13 +32,13 @@ from agno.models.openai import OpenAIChat
 from agno.models.openrouter import OpenRouter
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.core.constants import (
     DEFAULT_MODEL,
     PROVIDERS,
     Provider,
     provider_for_model,
 )
+from app.core.exceptions import ConfigurationError
 from app.db.repositories import app_settings_repo
 
 AgnoModel = Claude | OpenAIChat | OpenRouter
@@ -39,34 +47,28 @@ AgnoModel = Claude | OpenAIChat | OpenRouter
 def _parse_env_override(value: str) -> tuple[Provider, str]:
     """Parse `AGENT_MODEL_*` env value: `provider:model` o solo `model` (compat).
 
-    `value` ya viene strip()-eado por el caller. Si tiene prefijo `provider:`
-    válido, retorna ese provider + el resto como model_id. Si no tiene prefijo
-    (o el prefijo no es un provider conocido), se asume Anthropic — eso preserva
-    los overrides pre-multi-provider tipo `AGENT_MODEL_X=claude-sonnet-4-6`.
+    Si tiene prefijo `provider:` válido y model no-vacío, retorna esa tupla.
+    Si no tiene prefijo (o el prefijo no es un provider conocido), se asume
+    Anthropic — preserva los overrides pre-multi-provider tipo
+    `AGENT_MODEL_X=claude-sonnet-4-6`.
     """
+    value = value.strip()
     if ":" in value:
         prefix, _, rest = value.partition(":")
-        if prefix in PROVIDERS:
+        if prefix in PROVIDERS and rest:
             return prefix, rest
     return "anthropic", value
 
 
 def _api_key_for(db: Session, provider: Provider) -> str:
-    """Resuelve la api_key del provider con la asimetría documentada:
+    """Resuelve la api_key del provider — solo SQLite, sin fallback al env.
 
-    - Row con `value=""` (explicit clear) → respeta y NO cae al env.
-    - Row ausente (None) → cae al env.
-    - Sin env → string vacío (Agno SDK levanta auth error en arun()).
+    Retorna el string almacenado en `app_settings.{provider}_api_key`. Si la
+    row no existe o tiene `value=""`, retorna `""`. El caller (`model_for`)
+    decide qué hacer con la string vacía (levantar ConfigurationError).
     """
     sqlite_key = app_settings_repo.get(db, f"{provider}_api_key")
-    if sqlite_key is not None:
-        return sqlite_key
-    env_value = {
-        "anthropic": settings.ANTHROPIC_API_KEY,
-        "openai": settings.OPENAI_API_KEY,
-        "openrouter": settings.OPENROUTER_API_KEY,
-    }[provider]
-    return env_value or ""
+    return sqlite_key or ""
 
 
 def resolve_runtime_settings(
@@ -76,16 +78,14 @@ def resolve_runtime_settings(
 
     Para `(provider, model_id)`:
       1. env `AGENT_MODEL_{AGENT_NAME}` parseado como `provider:model` (con compat
-         para valor sin prefijo → Anthropic). No UI-editable.
+         para valor sin prefijo → Anthropic). Override deliberado per-agent.
       2. SQLite (`default_provider`, `default_model`). UI-editable. Empty-string
          en cualquiera cae al fallback (un valor "" no tiene semántica).
-      3. env (`DEFAULT_MODEL` env var) → provider derivado vía
-         `provider_for_model()`; si el modelo no está en el catálogo, se asume
-         Anthropic (operador puso un ID válido fuera del catálogo).
-      4. constante `DEFAULT_MODEL` + provider derivado vía `provider_for_model()`.
+      3. constante `DEFAULT_MODEL` + provider derivado vía `provider_for_model()`.
 
-    Para `api_key`: lookup de `{provider}_api_key` en SQLite con la asimetría
-    documentada (`""` = explicit clear, no fallback al env).
+    Para `api_key`: lookup de `{provider}_api_key` en SQLite. Sin fallback al
+    env. Si la row es None o "", retorna "" — `model_for` levanta
+    ConfigurationError al intentar construir el modelo.
 
     El llamador debe invocar esto **una vez por agente** al entry del coordinator
     y pasar la tupla resuelta al builder de ese agente. Cambios en `app_settings`
@@ -102,13 +102,10 @@ def resolve_runtime_settings(
             provider = sqlite_provider_raw  # type: ignore[assignment]
             model_id = sqlite_model
         else:
-            env_default_model = os.getenv("DEFAULT_MODEL") or DEFAULT_MODEL
-            model_id = env_default_model
+            model_id = DEFAULT_MODEL
             provider = provider_for_model(model_id) or "anthropic"
 
-    # --- api_key del provider activo ---
     api_key = _api_key_for(db, provider)
-
     return api_key, model_id, provider
 
 
@@ -128,28 +125,24 @@ def model_for(
     original; hoy no influye en la construcción (el override por agente se aplica
     en `resolve_runtime_settings`).
 
-    Cuando `api_key` es vacío, dejamos que Agno levante de su propio fallback
-    (env var del SDK del provider). Si tampoco hay key en el env, el SDK lanza
-    auth error en arun().
+    Si `api_key` es vacío levanta `ConfigurationError`. Esto evita que el SDK
+    de Agno haga su propio fallback al env (`self.api_key or getenv(...)`),
+    cerrando un canal silencioso de leak de credenciales del shell.
     """
     del agent_name  # nombrado para la signature pero ya resuelto upstream
+    if not api_key:
+        raise ConfigurationError(
+            f"API key de {provider} no configurada en SQLite — "
+            f"andá a /settings y guardala."
+        )
     if provider == "anthropic":
-        return Claude(id=model_override, api_key=api_key) if api_key else Claude(id=model_override)
+        return Claude(id=model_override, api_key=api_key)
     if provider == "openai":
-        return (
-            OpenAIChat(id=model_override, api_key=api_key)
-            if api_key
-            else OpenAIChat(id=model_override)
-        )
+        return OpenAIChat(id=model_override, api_key=api_key)
     if provider == "openrouter":
-        return (
-            OpenRouter(id=model_override, api_key=api_key)
-            if api_key
-            else OpenRouter(id=model_override)
-        )
+        return OpenRouter(id=model_override, api_key=api_key)
     # Defensa: PROVIDERS Literal asegura que mypy detecte cobertura faltante,
-    # pero a runtime un value inesperado debería fallar fuerte (no fallback
-    # silencioso a Anthropic).
+    # pero a runtime un value inesperado debería fallar fuerte.
     raise ValueError(f"provider desconocido: {provider!r}")
 
 

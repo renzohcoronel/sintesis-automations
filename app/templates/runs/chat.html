@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }} · Chat{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    {% if current_client %}
+    <li><a href="/clients/{{ current_client.slug }}">{{ current_client.name }}</a></li>
+    <li><a href="/clients/{{ current_client.slug }}/runs">Runs</a></li>
+    {% endif %}
+    <li>Run #{{ run.id }} · Chat</li>
+  </ul>
+</nav>
+
+<hgroup>
+  <h1>Run #{{ run.id }} — Chat del equipo</h1>
+  <p class="muted">
+    {% if current_client %}Cliente: <strong>{{ current_client.name }}</strong> · {% endif %}
+    Estado: {% with kind='run', status=run.status %}{% include "_components/status_badge.html" %}{% endwith %}
+    {% if run.tokens_used %} · {{ run.tokens_used }} tokens{% endif %}
+    {% if run.cost_usd %} · ${{ "%.4f" | format(run.cost_usd) }}{% endif %}
+    {% if timeline.total_duration_seconds is not none %} · {{ "%.1f"|format(timeline.total_duration_seconds) }}s totales{% endif %}
+  </p>
+</hgroup>
+
+{# Minimapa: avatares de los agentes que participaron, en el orden en que aparecieron. #}
+{% set agent_msgs = timeline.messages | selectattr("persona.role", "equalto", "agent") | list %}
+{% if agent_msgs %}
+<div class="chat-minimap" aria-label="Participantes">
+  {% set seen = [] %}
+  {% for m in agent_msgs %}
+    {% if m.persona.key not in seen %}
+      {% set _ = seen.append(m.persona.key) %}
+      <span class="chat-minimap__pill chat-minimap__pill--{{ m.persona.color }}{% if m.is_error %} chat-minimap__pill--error{% endif %}"
+            title="{{ m.persona.label }}">
+        <span aria-hidden="true">{{ m.persona.emoji }}</span> {{ m.persona.label }}
+      </span>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if not timeline.has_data %}
+<article>
+  <p>Todavía no hay datos del workflow para este run.</p>
+  <p class="muted">
+    El detalle se persiste cuando Agno cierra la sesión. Si el run está
+    <code>running</code>, esperá unos segundos y refrescá.
+  </p>
+</article>
+{% elif timeline.messages | length == 0 %}
+<article>
+  <p>El run existe pero no contiene steps. ¿Falló muy temprano?</p>
+  {% if run.error_message %}
+  <p class="error">{{ run.error_message }}</p>
+  {% endif %}
+</article>
+{% else %}
+<section class="chat-thread" aria-label="Conversación del workflow run">
+  {% for msg in timeline.messages %}
+    {% include "runs/_chat_message.html" %}
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if run.error_message %}
+<details class="chat-error-detail">
+  <summary>Error del run (raw)</summary>
+  <pre>{{ run.error_message }}</pre>
+</details>
+{% endif %}
+{% endblock %}
