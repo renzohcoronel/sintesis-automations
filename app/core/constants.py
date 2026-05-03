@@ -62,10 +62,6 @@ MODEL_CATALOG: dict[Provider, list[ModelEntry]] = {
 
 DEFAULT_MODEL = "claude-opus-4-7"
 
-# Legacy alias — consumido por `app/api/routes/ui/settings.py` hasta que U5 lo
-# reemplace por `MODEL_CATALOG`. NO usar en código nuevo.
-SUPPORTED_MODELS: list[str] = [entry["id"] for entry in MODEL_CATALOG["anthropic"]]
-
 
 def provider_for_model(model_id: str) -> Provider | None:
     """Busca `model_id` en el catálogo y retorna su provider (o None si no existe).
