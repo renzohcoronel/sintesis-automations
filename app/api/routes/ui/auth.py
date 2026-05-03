@@ -7,13 +7,12 @@ sí la declaran (Unit 4 del plan de auth).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
-    Depends,
     first_error_message,
     get_db,
     get_optional_user,

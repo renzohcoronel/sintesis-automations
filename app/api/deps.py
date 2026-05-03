@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -76,15 +75,13 @@ def get_current_user(
     a nivel router-level, dejando `/login`, `/logout`, `/health*` y `/static/*`
     como rutas públicas (sus routers no la declaran).
     """
-    raw = request.session.get("user_id") if hasattr(request, "session") else None
+    raw = request.session.get("user_id")
     if not isinstance(raw, int):
         raise _reject_unauthenticated(request)
 
     user = user_repo.get_by_id(db, raw)
     if user is None or not user.is_active:
-        # Sesión apunta a un user borrado o desactivado: limpiamos y expulsamos.
-        with contextlib.suppress(AssertionError, KeyError):
-            request.session.clear()
+        request.session.clear()
         raise _reject_unauthenticated(request)
 
     return user
@@ -95,7 +92,7 @@ def get_optional_user(
 ) -> User | None:
     """Variante no bloqueante. Para `/login`, que muestra info distinta si el
     user ya viene autenticado, sin redireccionar."""
-    raw = request.session.get("user_id") if hasattr(request, "session") else None
+    raw = request.session.get("user_id")
     if not isinstance(raw, int):
         return None
     user = user_repo.get_by_id(db, raw)
@@ -105,7 +102,6 @@ def get_optional_user(
 
 
 __all__ = [
-    "Depends",
     "field_errors",
     "first_error_message",
     "get_current_user",
