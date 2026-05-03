@@ -13,6 +13,7 @@ from agno.agent import Agent
 from pydantic import BaseModel, Field
 
 from app.agents.base import base_agent_kwargs
+from app.core.constants import Provider
 from app.core.prompts import load_prompt
 from app.schemas.content_piece import ContentPiece
 
@@ -24,7 +25,9 @@ class CalendarizerOutput(BaseModel):
     pieces: list[ContentPiece] = Field(min_length=0, max_length=100)
 
 
-def build_calendarizer(*, api_key: str, model_override: str) -> Agent:
+def build_calendarizer(
+    *, api_key: str, model_override: str, provider: Provider
+) -> Agent:
     return Agent(
         **base_agent_kwargs(
             agent_name="calendarizer",
@@ -35,6 +38,7 @@ def build_calendarizer(*, api_key: str, model_override: str) -> Agent:
             instructions=load_prompt("content/calendarizer.md"),
             api_key=api_key,
             model_override=model_override,
+            provider=provider,
             output_schema=CalendarizerOutput,
         ),
     )

@@ -77,29 +77,47 @@ def _agno_db() -> SqliteDb:
 
 
 def build_content_workflow() -> Workflow:
-    """Construye el workflow con un snapshot fresco de settings por agente."""
+    """Construye el workflow con un snapshot fresco de settings por agente.
+
+    Cada agente recibe su propia tupla `(api_key, model_id, provider)`. Es
+    importante NO compartir la api_key del primer call: con override env
+    por-agente (`AGENT_MODEL_COPY_GENERATOR=openai:gpt-4o`) cada agente puede
+    necesitar un provider distinto y por lo tanto una key distinta.
+    """
     db = SessionLocal()
     try:
-        api_key, analyst_model = resolve_runtime_settings(db, "context_analyst")
-        _, ideator_model = resolve_runtime_settings(db, "ideator")
-        _, calendarizer_model = resolve_runtime_settings(db, "calendarizer")
-        _, batch_model = resolve_runtime_settings(db, "copy_batch_generator")
-        _, retry_model = resolve_runtime_settings(db, "copy_generator")
+        analyst_key, analyst_model, analyst_provider = resolve_runtime_settings(
+            db, "context_analyst"
+        )
+        ideator_key, ideator_model, ideator_provider = resolve_runtime_settings(
+            db, "ideator"
+        )
+        cal_key, cal_model, cal_provider = resolve_runtime_settings(
+            db, "calendarizer"
+        )
+        batch_key, batch_model, batch_provider = resolve_runtime_settings(
+            db, "copy_batch_generator"
+        )
+        retry_key, retry_model, retry_provider = resolve_runtime_settings(
+            db, "copy_generator"
+        )
     finally:
         db.close()
 
     context_analyst = build_context_analyst(
-        api_key=api_key, model_override=analyst_model
+        api_key=analyst_key, model_override=analyst_model, provider=analyst_provider
     )
-    ideator = build_ideator(api_key=api_key, model_override=ideator_model)
+    ideator = build_ideator(
+        api_key=ideator_key, model_override=ideator_model, provider=ideator_provider
+    )
     calendarizer = build_calendarizer(
-        api_key=api_key, model_override=calendarizer_model
+        api_key=cal_key, model_override=cal_model, provider=cal_provider
     )
     copy_batch = build_copy_batch_generator(
-        api_key=api_key, model_override=batch_model
+        api_key=batch_key, model_override=batch_model, provider=batch_provider
     )
     copy_retry = build_copy_generator(
-        api_key=api_key, model_override=retry_model
+        api_key=retry_key, model_override=retry_model, provider=retry_provider
     )
 
     def _exec(fn: Any) -> Any:

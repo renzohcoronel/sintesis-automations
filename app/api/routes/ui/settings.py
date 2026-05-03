@@ -74,7 +74,7 @@ def _build_context(
     # Resolver el modelo "actual" (post-precedencia) para mostrar feedback de
     # qué modelo correrá efectivamente. grid_planner es representativo —
     # ambos agentes usan la misma resolución salvo override por agente.
-    _, current_model = resolve_runtime_settings(db, "grid_planner")
+    _, current_model, _ = resolve_runtime_settings(db, "grid_planner")
 
     last_save_row = db.get(AppSettings, "anthropic_api_key")
     last_save_at = (
