@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
 
     ANTHROPIC_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""
+    OPENROUTER_API_KEY: str = ""
 
     NOTION_TOKEN: str = ""
     NOTION_DB_CLIENTS: str = ""
