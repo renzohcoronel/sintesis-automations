@@ -1,0 +1,154 @@
+{% extends "help/_layout.html" %}
+{% block lede %}
+<p class="help-article__lede">
+  El Plan de Servicio es el "contrato" entre vos y el cliente: cuántas piezas entregás
+  cada mes, en qué plataformas y de qué formato. Es la única configuración que toca
+  números — y por eso es la más sensible.
+</p>
+{% endblock %}
+
+{% block article %}
+
+<h2>El concepto clave: <code>format_mix</code></h2>
+<p>
+  Cada plan tiene un campo central llamado <code>format_mix</code>. Es una matriz que
+  responde a la pregunta: <em>"para cada plataforma, ¿cuántas piezas de cada formato
+  entregamos al mes?"</em>
+</p>
+
+<h3>Ejemplo: Plan "Premium"</h3>
+<table class="help-table">
+  <thead>
+    <tr>
+      <th>Plataforma</th>
+      <th>Reel</th>
+      <th>Carrusel</th>
+      <th>Story</th>
+      <th>Post</th>
+      <th>Video</th>
+      <th>Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Instagram</strong></td><td>8</td><td>6</td><td>10</td><td>—</td><td>—</td><td>24</td></tr>
+    <tr><td><strong>LinkedIn</strong></td><td>—</td><td>—</td><td>—</td><td>4</td><td>—</td><td>4</td></tr>
+    <tr><td><strong>TikTok</strong></td><td>—</td><td>—</td><td>—</td><td>—</td><td>6</td><td>6</td></tr>
+    <tr><th colspan="6" style="text-align: right">Total mensual:</th><th>34</th></tr>
+  </tbody>
+</table>
+
+<aside class="help-tip">
+  <strong>Importante.</strong> Este número es el techo: el sistema entrega <em>exactamente</em> esas cantidades
+  por mes, ni una más ni una menos. Si un plan dice 8 reels, el calendarizador genera 8 reels.
+</aside>
+
+<h2>Cómo se reparte mes → quincena</h2>
+<p>
+  El sistema genera contenido <strong>cada quincena</strong>, no por mes completo. Entonces, si tu plan
+  tiene 8 reels mensuales, hay que decidir cómo se reparten entre las dos quincenas.
+</p>
+
+<p>La regla es determinística — siempre la misma:</p>
+
+<figure class="help-svg">
+  <svg viewBox="0 0 700 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="split-title">
+    <title id="split-title">Reparto mes a quincena</title>
+    <g font-family="Inter, sans-serif" font-size="13" fill="#161616">
+
+      <!-- Mensual -->
+      <rect x="20" y="60" width="180" height="80" rx="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+      <text x="110" y="95" text-anchor="middle" font-weight="700">Mensual: 8 reels</text>
+      <text x="110" y="120" text-anchor="middle" font-size="11">(lo que define el plan)</text>
+
+      <!-- Q1 -->
+      <rect x="290" y="20" width="200" height="60" rx="10" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+      <text x="390" y="45" text-anchor="middle" font-weight="600">1ra quincena (días 1-15)</text>
+      <text x="390" y="63" text-anchor="middle" font-size="11">redondea hacia arriba: 4 reels</text>
+
+      <!-- Q2 -->
+      <rect x="290" y="120" width="200" height="60" rx="10" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+      <text x="390" y="145" text-anchor="middle" font-weight="600">2da quincena (días 16-31)</text>
+      <text x="390" y="163" text-anchor="middle" font-size="11">redondea hacia abajo: 4 reels</text>
+
+      <!-- Suma -->
+      <rect x="540" y="60" width="140" height="80" rx="10" fill="#d1fae5" stroke="#10b981" stroke-width="1.5"/>
+      <text x="610" y="95" text-anchor="middle" font-weight="700">Total: 4 + 4 = 8</text>
+      <text x="610" y="120" text-anchor="middle" font-size="11">= mensual original ✓</text>
+
+      <line x1="200" y1="90" x2="287" y2="50" stroke="#6b7280" stroke-width="1.2"/>
+      <line x1="200" y1="110" x2="287" y2="150" stroke="#6b7280" stroke-width="1.2"/>
+      <line x1="490" y1="50" x2="540" y2="90" stroke="#6b7280" stroke-width="1.2"/>
+      <line x1="490" y1="150" x2="540" y2="110" stroke="#6b7280" stroke-width="1.2"/>
+    </g>
+  </svg>
+  <figcaption>El total mensual siempre se respeta exactamente. Cuando es impar (ej. 5), la primera quincena se queda con uno más (3 + 2).</figcaption>
+</figure>
+
+<h3>Ejemplos numéricos</h3>
+<table class="help-table">
+  <thead><tr><th>Mensual</th><th>1ra quincena</th><th>2da quincena</th><th>Verificación</th></tr></thead>
+  <tbody>
+    <tr><td>8</td><td>4</td><td>4</td><td>8 ✓</td></tr>
+    <tr><td>5</td><td>3</td><td>2</td><td>5 ✓</td></tr>
+    <tr><td>3</td><td>2</td><td>1</td><td>3 ✓</td></tr>
+    <tr><td>1</td><td>1</td><td>0</td><td>1 ✓ (cae todo en la 1ra)</td></tr>
+  </tbody>
+</table>
+
+<h2>Plataformas y formatos disponibles</h2>
+
+<table class="help-table">
+  <thead><tr><th>Plataformas</th><th>Formatos</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Instagram, Facebook, LinkedIn, TikTok, YouTube, X (Twitter)</td>
+      <td>reel, carrusel, story, post, video, short, tweet, …</td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted">
+  La lista exacta de combinaciones válidas se valida automáticamente al guardar el plan.
+</p>
+
+<h2>Otros campos del plan</h2>
+<table class="help-table">
+  <thead><tr><th>Campo</th><th>Qué hace</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>includes_copy</code></td>
+      <td>
+        Si está en <strong>Sí</strong>, los agentes generan también el copy de cada pieza.
+        Si está en <strong>No</strong>, solo se genera el esqueleto (fecha + plataforma + formato + tema)
+        sin texto. Útil para planes "solo de planificación".
+      </td>
+    </tr>
+    <tr>
+      <td><code>is_active</code></td>
+      <td>Permite desactivar planes viejos sin borrarlos.</td>
+    </tr>
+    <tr>
+      <td><code>name</code></td>
+      <td>Nombre humano para que lo identifiques en la UI.</td>
+    </tr>
+    <tr>
+      <td><code>slug</code></td>
+      <td>Identificador único corto, sin espacios. Ej: <code>premium-2026</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Cuándo crear un plan nuevo (vs. editar uno existente)</h2>
+<dl class="help-glossary">
+  <dt>Editar uno existente</dt>
+  <dd>Si solamente cambia un número o una plataforma y querés que <em>todos</em> los clientes que lo usan
+  hereden el cambio.</dd>
+  <dt>Crear uno nuevo</dt>
+  <dd>Si querés versionar (ej. <code>premium-2025</code> y <code>premium-2026</code>) o si la modificación es
+  específica para un cliente.</dd>
+</dl>
+
+<aside class="help-callout">
+  <strong>Recomendación.</strong> Un cliente, un plan. No conviene compartir planes entre clientes con realidades
+  muy distintas: las modificaciones se vuelven difíciles de razonar. Es preferible duplicar.
+</aside>
+{% endblock %}

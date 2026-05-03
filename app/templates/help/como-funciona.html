@@ -1,0 +1,161 @@
+{% extends "help/_layout.html" %}
+{% block lede %}
+<p class="help-article__lede">
+  En síntesis: cada quincena, un equipo de cinco asistentes de IA lee todo lo
+  que sabemos del cliente y arma una grilla de contenido completa. Vos
+  aprobás, editás o pedís cambios. Acá te contamos el flujo de punta a punta.
+</p>
+{% endblock %}
+
+{% block article %}
+
+<h2>El ciclo, en una imagen</h2>
+
+<figure class="help-svg">
+  <svg viewBox="0 0 720 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="flow-title">
+    <title id="flow-title">Flujo del ciclo: trigger, generación, revisión, aprobación</title>
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L9,3 z" fill="#161616"/>
+      </marker>
+    </defs>
+
+    <g font-family="Inter, sans-serif" font-size="13" fill="#161616">
+      <!-- Step 1 -->
+      <rect x="10" y="60" width="130" height="70" rx="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+      <text x="75" y="90" text-anchor="middle" font-weight="600">1. Disparás</text>
+      <text x="75" y="110" text-anchor="middle" font-size="11">desde el dashboard</text>
+
+      <!-- Step 2 -->
+      <rect x="170" y="60" width="160" height="70" rx="10" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+      <text x="250" y="90" text-anchor="middle" font-weight="600">2. Generan los agentes</text>
+      <text x="250" y="110" text-anchor="middle" font-size="11">brief → ideas → grilla → copy</text>
+
+      <!-- Step 3 -->
+      <rect x="360" y="60" width="160" height="70" rx="10" fill="#d1fae5" stroke="#10b981" stroke-width="1.5"/>
+      <text x="440" y="90" text-anchor="middle" font-weight="600">3. Validamos</text>
+      <text x="440" y="110" text-anchor="middle" font-size="11">marca + formato (auto)</text>
+
+      <!-- Step 4 -->
+      <rect x="550" y="60" width="160" height="70" rx="10" fill="#fce7f3" stroke="#ec4899" stroke-width="1.5"/>
+      <text x="630" y="90" text-anchor="middle" font-weight="600">4. Revisás vos</text>
+      <text x="630" y="110" text-anchor="middle" font-size="11">aprobás / editás</text>
+
+      <!-- Arrows -->
+      <line x1="142" y1="95" x2="168" y2="95" stroke="#161616" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <line x1="332" y1="95" x2="358" y2="95" stroke="#161616" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <line x1="522" y1="95" x2="548" y2="95" stroke="#161616" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- Caption -->
+      <text x="360" y="180" text-anchor="middle" font-size="12" fill="#6b7280">
+        Una quincena = ~15 días de contenido = entre 10 y 40 piezas según el plan del cliente
+      </text>
+    </g>
+  </svg>
+  <figcaption>Cuatro pasos: disparo manual, generación automática, validación automática, revisión humana.</figcaption>
+</figure>
+
+<h2>Paso a paso</h2>
+
+<h3>1. Disparás la generación</h3>
+<p>
+  Desde el <a href="/">dashboard</a> tenés dos opciones:
+</p>
+<ul>
+  <li><strong>"Generar grilla a todos los clientes activos"</strong> — un click, todos los clientes a la vez.</li>
+  <li>Entrar a un cliente y usar el form individual, donde podés sumar contexto extra: foco del ciclo, tendencias semanales, fechas comerciales.</li>
+</ul>
+<aside class="help-tip">
+  <strong>¿Cuándo se dispara solo?</strong> Nunca. No hay tareas programadas — el sistema espera que vos decidas
+  cuándo arrancar la quincena.
+</aside>
+
+<h3>2. Trabajan los agentes</h3>
+<p>
+  Cinco agentes de IA se pasan el trabajo en cadena. Cada uno se especializa en algo:
+</p>
+<ol>
+  <li><strong>Analista de Contexto</strong> — lee todo (Brand Vault, OKRs, tendencias, fechas) y arma un brief estratégico.</li>
+  <li><strong>Ideador</strong> — genera muchas ideas (más de las que se necesitan, para tener de dónde elegir).</li>
+  <li><strong>Calendarizador</strong> — selecciona ideas y las agenda en fechas, plataformas y formatos según el plan.</li>
+  <li><strong>Copywriter (modo batch)</strong> — escribe el copy de toda la quincena de una sola vez, para que las piezas tengan coherencia narrativa.</li>
+  <li><strong>Copywriter (modo retry)</strong> — corrige individualmente cualquier pieza que no haya pasado las validaciones.</li>
+</ol>
+<p class="muted">
+  Cada agente tiene su propia <a href="/help/agentes">ficha detallada</a> con qué información recibe y qué produce.
+</p>
+
+<h3>3. Validamos automáticamente</h3>
+<p>
+  Antes de mostrarte nada, el sistema corre dos validaciones <strong>determinísticas</strong> sobre cada pieza
+  (es decir, código clásico, no IA — siempre dan el mismo resultado para el mismo input):
+</p>
+<table class="help-table">
+  <thead>
+    <tr><th>Validación</th><th>Qué chequea</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Brand Compliance</strong></td>
+      <td>Que no aparezcan palabras prohibidas, competidores excluidos, ni temas vetados según el Brand Vault.</td>
+    </tr>
+    <tr>
+      <td><strong>Format</strong></td>
+      <td>Que el copy respete los límites de caracteres y de hashtags de cada plataforma.</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  Si una pieza falla, se reintenta hasta 2 veces. Si después de 2 intentos sigue rota, se marca como
+  <span class="badge badge-warning">requiere_revision_manual</span> y queda esperándote.
+</p>
+
+<h3>4. Revisás (esto es lo único humano del flujo)</h3>
+<p>
+  Una vez generada la quincena, vas al detalle del ciclo y ves cada pieza con uno de estos estados:
+</p>
+<table class="help-table">
+  <thead>
+    <tr><th>Estado</th><th>Qué significa</th><th>Qué hacés</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="badge badge-info">borrador_ia</span></td>
+      <td>La pieza pasó todas las validaciones automáticas.</td>
+      <td>Revisás y publicás (o editás si querés afinar).</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-warning">requiere_revision_manual</span></td>
+      <td>Hubo violaciones que la IA no pudo resolver en 2 intentos.</td>
+      <td>O la editás directamente, o la aprobás con una justificación de 20-500 caracteres ("override").</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-success">aprobado_con_override</span></td>
+      <td>Vos aprobaste manualmente una pieza que tenía violaciones, dejando registro del motivo.</td>
+      <td>Listo para publicar. El motivo queda guardado para auditoría.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Una vez aprobada, ¿qué pasa?</h2>
+<p>
+  Las piezas aprobadas se sincronizan a Notion <strong>solo cuando vos hacés click en "Sincronizar a Notion"</strong>.
+  El sistema nunca publica nada sin que un humano lo confirme — esa es una regla dura del proyecto.
+</p>
+
+<h2>Conceptos clave que vas a leer en otros artículos</h2>
+<dl class="help-glossary">
+  <dt>Ciclo</dt>
+  <dd>Una quincena de contenido. Hay dos por mes: del 1 al 15, y del 16 al fin de mes.</dd>
+  <dt>Pieza</dt>
+  <dd>Cada post individual: un Reel de Instagram, un carrusel de LinkedIn, etc.</dd>
+  <dt>Pilar</dt>
+  <dd>La categoría estratégica de la pieza (educativo, venta, comunidad, autoridad…). Se define por cliente y/o por ciclo.</dd>
+  <dt>Plan de Servicio</dt>
+  <dd>El "contrato" que define cuántas piezas, en qué plataformas y formatos. Cada cliente tiene uno.</dd>
+  <dt>Brand Vault</dt>
+  <dd>El documento donde vive todo lo que define a la marca: voz, persona, valores, palabras prohibidas, hashtags permitidos.</dd>
+  <dt>OKR</dt>
+  <dd>Objetivo + resultado clave. Lo que el cliente quiere lograr este trimestre, en métricas concretas.</dd>
+</dl>
+{% endblock %}

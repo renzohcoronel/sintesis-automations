@@ -15,6 +15,7 @@ Multi-provider:
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 
 from anthropic import (
@@ -62,6 +63,31 @@ router = APIRouter()
 
 VALIDATE_TIMEOUT_S = 5.0
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+# Agentes Agno del workflow `content_workflow`. Se chequea por cada uno si
+# tiene `AGENT_MODEL_{NAME}` seteado para mostrar el banner de override en la
+# UI (override deliberado, no fallback de credenciales).
+WORKFLOW_AGENT_NAMES: tuple[str, ...] = (
+    "context_analyst",
+    "ideator",
+    "calendarizer",
+    "copy_batch_generator",
+    "copy_generator",
+)
+
+
+def _detect_env_overrides() -> list[tuple[str, str]]:
+    """Devuelve la lista de `(agent_name, env_value)` con override AGENT_MODEL_* activo.
+
+    Lee `os.environ` en cada request — barato (~5 lookups) y refleja un export
+    en runtime sin reiniciar el server.
+    """
+    overrides: list[tuple[str, str]] = []
+    for agent_name in WORKFLOW_AGENT_NAMES:
+        value = os.getenv(f"AGENT_MODEL_{agent_name.upper()}")
+        if value:
+            overrides.append((agent_name, value.strip()))
+    return overrides
 
 
 def _mask_api_key(value: str | None) -> str:
@@ -119,10 +145,23 @@ def _build_context(
         provider_typed if provider_typed in PROVIDERS else current_provider  # type: ignore[assignment]
     )
 
+    # Display name del modelo current (para el hero card). Cae al id si el
+    # modelo viejo ya no está en el catálogo (ej: rotación de modelos).
+    current_model_label = current_model
+    for entry in MODEL_CATALOG[current_provider]:
+        if entry["id"] == current_model:
+            current_model_label = entry["display_name"]
+            break
+
+    env_overrides = _detect_env_overrides()
+
     return {
         "providers": PROVIDERS,
         "provider_labels": PROVIDER_LABELS,
         "key_masks": {p: _mask_api_key(stored_keys[p]) for p in PROVIDERS},
+        # Boolean por provider — usado por el segmented control para badges
+        # "✓ key configurada / ✗ sin key" y para deshabilitar la card.
+        "provider_has_key": {p: bool(stored_keys[p]) for p in PROVIDERS},
         # `key_values` solo retiene el valor tipeado del POST (al re-renderizar
         # tras un error). En el GET inicial todos los campos van vacíos — la
         # key stored sigue ahí, sin tocar; vaciar + guardar la remueve, dejar
@@ -139,8 +178,16 @@ def _build_context(
         "provider_current": current_provider,
         "provider_selected": selected_provider,
         "model_id_current": current_model,
+        "model_id_current_label": current_model_label,
         "model_id_selected": model_typed or current_model,
         "model_options": _model_options_for(selected_provider),
+        "current_provider_key_mask": _mask_api_key(stored_keys[current_provider]),
+        "current_provider_key_updated_at": (
+            current_row.updated_at.strftime("%Y-%m-%d %H:%M:%S")
+            if (current_row := last_save_rows[current_provider]) is not None
+            else None
+        ),
+        "env_overrides": env_overrides,
         "form_error": form_error,
         "form_warning": form_warning,
         "saved_at": saved_at,

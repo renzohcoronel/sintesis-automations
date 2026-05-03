@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Ayuda · Síntesis Automations{% endblock %}
+{% block content %}
+<header class="help-hero">
+  <hgroup>
+    <h1>Centro de Ayuda</h1>
+    <p class="muted">
+      Una guía corta para entender cómo funciona el sistema, cómo configurarlo y cómo
+      sacarle provecho. Pensada para que cualquier persona del equipo pueda leerla,
+      sin necesidad de conocimientos técnicos.
+    </p>
+  </hgroup>
+</header>
+
+<section class="help-grid">
+  {% for slug, meta in articles.items() %}
+    <a href="/help/{{ slug }}" class="help-card">
+      <span class="help-card__index">{{ loop.index }}</span>
+      <h3 class="help-card__title">{{ meta.title }}</h3>
+      <p class="help-card__summary">{{ meta.summary }}</p>
+      <span class="help-card__cta">Leer →</span>
+    </a>
+  {% endfor %}
+</section>
+
+<aside class="help-callout">
+  <strong>¿Recién empezás?</strong>
+  Te sugerimos leer los artículos en orden — están pensados para construir
+  el entendimiento paso a paso. La lectura completa toma alrededor de 20 minutos.
+</aside>
+{% endblock %}

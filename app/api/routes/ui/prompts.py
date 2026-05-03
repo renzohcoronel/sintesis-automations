@@ -20,6 +20,16 @@ MAX_PROMPT_BYTES = 200 * 1024  # 200 KB por prompt
 PROMPTS_PER_PAGE = 25
 PROMPT_VERSIONS_PER_PAGE = 10
 
+# Mapeo prompt → ancla de la ficha en /help/agentes. Permite cerrar el loop
+# editor → documentación de variables disponibles para usuarios no técnicos.
+PROMPT_HELP_ANCHORS: dict[str, str] = {
+    "content/context_analyst.md": "context-analyst",
+    "content/ideator.md": "ideator",
+    "content/calendarizer.md": "calendarizer",
+    "content/copy_batch_generator.md": "copy-batch",
+    "content/copy_generator.md": "copy-retry",
+}
+
 
 def _render_edit(
     request: Request,
@@ -56,6 +66,7 @@ def _render_edit(
             "max_bytes": MAX_PROMPT_BYTES,
             "paginator": versions_paginator,
             "pager_base_url": f"/prompts/{prompt.name}/edit",
+            "help_anchor": PROMPT_HELP_ANCHORS.get(prompt.name),
         },
         status_code=status_code,
     )

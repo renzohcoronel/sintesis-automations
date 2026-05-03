@@ -1,0 +1,125 @@
+{% extends "help/_layout.html" %}
+{% block lede %}
+<p class="help-article__lede">
+  Editar el prompt de un agente es la forma más directa de cambiar cómo se comporta. Pero
+  un prompt mal modificado puede romper toda la cadena. Estas son las reglas para tocar
+  con confianza.
+</p>
+{% endblock %}
+
+{% block article %}
+
+<h2>¿Qué es exactamente un prompt?</h2>
+<p>
+  Es el conjunto de instrucciones que recibe el agente cada vez que se ejecuta. Está escrito
+  en lenguaje natural (en español, en este caso) y describe: qué tarea tiene que hacer, qué
+  variables va a recibir, qué tiene que devolver y bajo qué reglas.
+</p>
+<p>Podés editarlos desde <a href="/prompts">Prompts</a>. Cada cambio se versiona automáticamente.</p>
+
+<h2>Anatomía de un prompt</h2>
+<p>Casi todos los prompts del sistema siguen esta estructura:</p>
+<ol class="help-numbered-steps">
+  <li><strong>Rol y misión.</strong> "Eres el Analista de Contexto del equipo de contenido…"</li>
+  <li><strong>Inputs.</strong> Lista de variables que el agente va a recibir.</li>
+  <li><strong>Output.</strong> Forma exacta de lo que tiene que devolver.</li>
+  <li><strong>Reglas duras.</strong> Lo que nunca debe hacer.</li>
+</ol>
+<p class="muted">Recomendamos respetar esta estructura al editar — los agentes funcionan mejor con
+un esqueleto consistente.</p>
+
+<h2>Qué SÍ se puede cambiar libremente</h2>
+<table class="help-table help-table--ok">
+  <thead><tr><th>Cambio</th><th>Por qué es seguro</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Reformular instrucciones para que el agente sea más conservador o más creativo</td>
+      <td>Es lo que el prompt está hecho para configurar.</td>
+    </tr>
+    <tr>
+      <td>Sumar reglas nuevas (ej. "no uses emojis", "evitá listas con viñetas")</td>
+      <td>Restringís sin romper contratos con otros agentes.</td>
+    </tr>
+    <tr>
+      <td>Agregar ejemplos concretos del output esperado</td>
+      <td>Mejora la calidad sin cambiar el contrato.</td>
+    </tr>
+    <tr>
+      <td>Refinar el tono general del prompt</td>
+      <td>Es estilo, no estructura.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Qué NO se debe cambiar</h2>
+<table class="help-table help-table--danger">
+  <thead><tr><th>Cambio</th><th>Por qué es peligroso</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Renombrar o sacar campos del output (ej. quitar <code>summary</code> del StrategicBrief)</td>
+      <td>El siguiente agente espera ese campo. Si falta, el ciclo entero falla.</td>
+    </tr>
+    <tr>
+      <td>Cambiar el nombre o tipo de las variables del input</td>
+      <td>Las variables las inyecta el código. Si renombrás <code>okrs</code> a <code>objetivos</code>, el agente no recibe nada en esa variable.</td>
+    </tr>
+    <tr>
+      <td>Pedirle al agente que devuelva texto suelto en vez de un objeto estructurado</td>
+      <td>El sistema parsea el output como JSON. Si no es parseable, el ciclo falla.</td>
+    </tr>
+    <tr>
+      <td>Sacar las "reglas duras" (límites de caracteres, hashtags permitidos)</td>
+      <td>El agente puede saltarlas, y aunque después el validador las atrape, gastás tokens y aumentan los retries.</td>
+    </tr>
+    <tr>
+      <td>Pedirle al Calendarizador que genere copy</td>
+      <td>Cada agente tiene su rol. Mezclar roles produce outputs incoherentes. Editá el agente correcto.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>El flujo recomendado para cambiar un prompt</h2>
+<ol class="help-numbered-steps">
+  <li>
+    <strong>Releer la ficha del agente.</strong> Asegurate de saber qué inputs tiene y qué output produce.
+    Eso lo encontrás en <a href="/help/agentes">Los 5 agentes y qué reciben</a>.
+  </li>
+  <li>
+    <strong>Hacer el cambio en <a href="/prompts">Prompts</a>.</strong> Cada guardado crea una versión
+    nueva — el sistema preserva el histórico.
+  </li>
+  <li>
+    <strong>Probar contra un cliente real.</strong> Dispará un ciclo desde la página del cliente,
+    con un foco específico que active el cambio que hiciste.
+  </li>
+  <li>
+    <strong>Revisar el output.</strong> Mirá las piezas generadas y los logs del run. Si algo se rompió,
+    podés volver a la versión anterior desde el editor.
+  </li>
+</ol>
+
+<h2>Versiones y rollback</h2>
+<p>
+  Cada vez que guardás un prompt, queda una <strong>versión</strong> nueva. Desde el editor podés ver
+  el histórico, comparar cambios y restaurar una versión anterior con un click. No necesitás hacer
+  copia manual — todo el versionado es automático.
+</p>
+
+<h2>Cuándo NO conviene editar el prompt</h2>
+<dl class="help-glossary">
+  <dt>El cliente quiere otra voz</dt>
+  <dd>No es un cambio de prompt — es un cambio de <a href="/help/brand-vault">Brand Vault</a>. Editá
+  la sección "Voz y Tono" del Vault del cliente, no el prompt global.</dd>
+  <dt>El cliente quiere más posts educativos este mes</dt>
+  <dd>No edites el prompt: pasá <code>cycle_pillars=["educativo"]</code> al disparar el ciclo. Es
+  específico de esa quincena, no del agente.</dd>
+  <dt>Algunas piezas tienen errores específicos</dt>
+  <dd>Editá la pieza directamente desde su detalle. El prompt solo se cambia si el problema es sistémico.</dd>
+</dl>
+
+<aside class="help-callout">
+  <strong>Regla mental.</strong> Si el cambio aplica a <em>todos los clientes y todos los ciclos</em> →
+  editá el prompt. Si aplica a <em>un cliente</em> → editá el Brand Vault. Si aplica a <em>una quincena</em> →
+  pasá inputs al disparar. Si aplica a <em>una pieza</em> → editala desde el detalle.
+</aside>
+{% endblock %}

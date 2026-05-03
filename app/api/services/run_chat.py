@@ -72,6 +72,15 @@ SYSTEM_LABELS: dict[str, str] = {
     "apply_naming_to_skeletons": "Aplicado naming (plan sin copy).",
     "persist_all": "Persistí piezas (commit-per-piece).",
     "finalize": "Workflow finalizado.",
+    # Gates: validan que el agente anterior produjo un output parseable
+    # antes de seguir consumiendo tokens. Si abortan el workflow, son los
+    # responsables del fail — el último gate de un run failed se renderiza
+    # como chat-msg--error (ver _mark_failing_gate). Wording neutral
+    # ("Validación post-X") para que el styling rojo del gate culpable +
+    # la card de failure de arriba sean los que comuniquen el fallo.
+    "gate_after_context_analyst": "Validación post-analista.",
+    "gate_after_ideator": "Validación post-ideador.",
+    "gate_after_calendarizer": "Validación post-planificadora.",
 }
 
 
@@ -173,13 +182,32 @@ def build_chat_timeline(db: Session, run: AgentRun) -> ChatTimeline:
 
     metrics = last_run.get("metrics") or {}
     duration = metrics.get("duration") if isinstance(metrics, dict) else None
+    run_status = str(last_run.get("status") or "UNKNOWN")
+    # `run.status` es el campo de nuestro `agent_runs` (failed/completed/...).
+    # Es la fuente autoritativa de "este run rompió" — Agno a veces marca
+    # COMPLETED aunque uno de nuestros gates abortó vía exception, así que
+    # usamos el valor de DB para decidir si destacamos el gate culpable.
+    _mark_failing_gate(messages, run.status)
     return ChatTimeline(
         messages=messages,
-        run_status=str(last_run.get("status") or "UNKNOWN"),
+        run_status=run_status,
         total_duration_seconds=float(duration) if isinstance(duration, (int, float)) else None,
         total_tokens=run.tokens_used,
         has_data=True,
     )
+
+
+def _mark_failing_gate(messages: list[ChatMessage], run_status: str | None) -> None:
+    """Si el run falló y el último mensaje es un gate, ese gate es el que
+    abortó el workflow — flagueamos `is_error` para que el template lo
+    renderice destacado. La card de failure de arriba dice qué gate fue,
+    pero sin esto en el thread quedan visualmente iguales a los que pasaron.
+    """
+    if not run_status or run_status.lower() != "failed" or not messages:
+        return
+    last = messages[-1]
+    if last.persona.role == "system" and last.step_name.startswith("gate_"):
+        last.is_error = True
 
 
 def _load_runs_json(
@@ -311,10 +339,27 @@ def _executor_run_to_message(
         model=er.get("model"),
         timestamp=int(er["created_at"]) if isinstance(er.get("created_at"), int) else None,
         is_error=str(status).upper() == "ERROR",
-        input_text=_truncate_content(er.get("input")) or None,
+        input_text=_format_agent_input(er.get("input")) or None,
         raw_output=raw_output_text,
         schema_parse_failed=schema_failed,
     )
+
+
+def _format_agent_input(value: Any) -> str:
+    """Agno envuelve el StepInput en `{"input_content": "<json string>"}`,
+    lo cual deja el payload real con doble encoding (escapes anidados). Para
+    que el operador lea el prompt efectivo, des-anidamos: si el shape es
+    {"input_content": str}, parseamos el inner JSON y devolvemos eso pretty.
+    Si no matchea, caemos al render normal."""
+    if isinstance(value, dict) and set(value.keys()) == {"input_content"}:
+        inner = value["input_content"]
+        if isinstance(inner, str):
+            try:
+                parsed = json.loads(inner)
+                return _truncate_content(parsed)
+            except (json.JSONDecodeError, TypeError, ValueError):
+                return _truncate_content(inner)
+    return _truncate_content(value)
 
 
 def _extract_last_assistant_message(messages: Any) -> str | None:

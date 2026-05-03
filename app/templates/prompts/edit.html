@@ -16,6 +16,16 @@
     · Última edición: {{ prompt.updated_at.strftime("%Y-%m-%d %H:%M:%S") if prompt.updated_at else "—" }}
     · Máx. {{ "%.0f" | format(max_bytes / 1024) }} KB
   </p>
+  {% if help_anchor %}
+  <p>
+    <a href="/help/agentes#{{ help_anchor }}" class="secondary" role="button">
+      📖 Ver variables disponibles para este agente
+    </a>
+    <a href="/help/editar-prompts" class="secondary" role="button">
+      Cómo editar sin romper nada
+    </a>
+  </p>
+  {% endif %}
 </header>
 
 {% if form_error %}<p role="alert" class="error">{{ form_error }}</p>{% endif %}

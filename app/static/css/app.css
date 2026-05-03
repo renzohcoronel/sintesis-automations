@@ -270,31 +270,84 @@
 .run-failure-card header { color: #991b1b; margin-bottom: 0.35rem; }
 .run-failure-card p { margin: 0.25rem 0; word-wrap: break-word; }
 
-/* Input/Output/Raw del agente: <details> dentro del bubble. */
-.chat-msg__input,
-.chat-msg__content,
-.chat-msg__raw {
+/* Input/Output/Raw del agente: <details> dentro del bubble.
+   Cada bloque tiene un código de color para que el operador distinga de
+   un vistazo qué pediste (Input, azul/frío) vs qué respondió (Output,
+   verde/cálido) vs el crudo del LLM antes del schema parse (Raw, ámbar
+   "ojo, esto es debug"). */
+.chat-msg__io {
+  /* Forzamos block + width 100% explícitos para que los 3 detalles
+     (Input / Output / Raw) se apilen siempre verticalmente, sin
+     importar UA stylesheet o reglas heredadas que los pudieran tratar
+     como inline-block. Cada uno ocupa una línea completa. */
+  display: block;
+  width: 100%;
   margin-top: 0.4rem;
+  border-left: 3px solid transparent;
+  padding-left: 0.55rem;
+  border-radius: 0 6px 6px 0;
+  box-sizing: border-box;
 }
-.chat-msg__input summary,
-.chat-msg__content summary,
-.chat-msg__raw summary {
+.chat-msg__io > summary {
   cursor: pointer;
-  font-size: 0.9em;
+  font-size: 0.88em;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0;
+  list-style: none;
 }
-.chat-msg__input pre,
-.chat-msg__content pre,
-.chat-msg__raw pre {
-  margin: 0.5rem 0 0;
+.chat-msg__io > summary::-webkit-details-marker { display: none; }
+.chat-msg__io > summary::before {
+  content: "▸";
+  font-size: 0.75em;
+  color: var(--pico-muted-color);
+  margin-right: 0.15rem;
+  transition: transform 0.12s;
+}
+.chat-msg__io[open] > summary::before { transform: rotate(90deg); display: inline-block; }
+.chat-msg__io-icon { font-size: 0.95em; }
+.chat-msg__io-label { font-weight: 600; }
+.chat-msg__io-meta { font-size: 0.85em; }
+.chat-msg__io > pre {
+  margin: 0.4rem 0 0;
   padding: 0.6rem;
   background: var(--pico-code-background-color, #f3f5f7);
   border-radius: 6px;
   font-size: 0.82em;
   max-height: 32rem;
-  overflow: auto;
+  /* Wrap vertical, no scroll horizontal: el JSON crudo del LLM viene
+     concatenado sin espacios (ej. {"ideas":[{"title":"..."}]}), y
+     `pre-wrap` solo rompe en whitespace. `overflow-wrap: anywhere`
+     fuerza el corte en cualquier punto cuando no hay espacio. */
+  overflow-x: hidden;
+  overflow-y: auto;
   white-space: pre-wrap;
-  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
+
+/* Input — azul "frío" (lo que va hacia el agente). */
+.chat-msg__io--input        { border-left-color: #93c5fd; background: #f0f7ff; }
+.chat-msg__io--input  > pre { background: #e8f1fb; }
+
+/* Output — verde "cálido" (lo que vuelve del agente). */
+.chat-msg__io--output       { border-left-color: #6ee7b7; background: #f0fdf6; }
+.chat-msg__io--output > pre { background: #e6f9ee; }
+.chat-msg__io--output.chat-msg__io--inline {
+  display: block;
+  padding: 0.45rem 0.6rem 0.45rem 0.55rem;
+  margin: 0.4rem 0 0;
+  white-space: pre-wrap;
+  /* Mismo motivo que el pre del bloque expandido: el output corto también
+     puede ser una tira sin espacios (ej. un slug, una URL). Forzamos break. */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Raw — ámbar "debug" (respuesta cruda del LLM antes del parse). */
+.chat-msg__io--raw          { border-left-color: #fcd34d; background: #fffbeb; }
+.chat-msg__io--raw    > pre { background: #fef3c7; }
 .chat-msg__warning {
   margin: 0.25rem 0;
   padding: 0.4rem 0.6rem;
@@ -458,4 +511,632 @@
   .pager-controls {
     justify-content: space-between;
   }
+}
+
+/* === /settings: hero, segmented control, key details ====================
+   La vista /settings prioriza visualmente el "qué corre HOY" sobre los
+   pasos de edición — la config activa va en una hero card; las keys
+   alternativas y los formularios de edición vienen después y plegados. */
+
+.settings-hero {
+  background: var(--pico-card-background-color, #fafafa);
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-left: 4px solid var(--pico-color-blue-500, #3b82f6);
+  border-radius: 8px;
+  padding: 1.1rem 1.25rem;
+  margin: 1rem 0 1.5rem;
+}
+.settings-hero__label {
+  font-size: 0.72em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--pico-muted-color, #6b7280);
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+.settings-hero__title {
+  margin: 0 0 0.4rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.settings-hero__sep {
+  color: var(--pico-muted-color, #6b7280);
+  font-weight: 400;
+  margin: 0 0.3rem;
+}
+.settings-hero__meta {
+  font-size: 0.92em;
+  color: var(--pico-color-zinc-700, #3f3f46);
+}
+.settings-hero__meta code {
+  font-size: 0.95em;
+}
+.settings-hero__override {
+  margin-top: 0.85rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--pico-color-amber-100, #fef3c7);
+  border-left: 4px solid var(--pico-color-amber-500, #f59e0b);
+  border-radius: 4px;
+  color: var(--pico-color-amber-700, #92400e);
+  font-size: 0.9em;
+}
+.settings-hero__override-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+.settings-hero__override-list li {
+  margin: 0.15rem 0;
+}
+.settings-hero__override-list code {
+  font-size: 0.92em;
+}
+
+/* Sección con título tipo legend, sin bordes de fieldset (Pico los pone
+   por default y compiten con la hero card y los <details>). */
+.settings-section {
+  border: none;
+  padding: 0;
+  margin: 0 0 1.75rem;
+}
+.settings-section > legend {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+  padding: 0;
+}
+.settings-section__hint {
+  margin: 0 0 1rem;
+  font-size: 0.88em;
+}
+
+/* Segmented control de providers: 3 cards en grid, el input radio queda
+   oculto y la card actúa como toda la zona clickeable. */
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+.provider-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border: 1.5px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 8px;
+  background: var(--pico-card-background-color, #fff);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+  margin: 0;
+}
+.provider-card:hover {
+  border-color: var(--pico-color-blue-300, #93c5fd);
+}
+.provider-card--selected {
+  border-color: var(--pico-color-blue-500, #3b82f6);
+  background: var(--pico-color-blue-50, #eff6ff);
+  box-shadow: 0 0 0 1px var(--pico-color-blue-500, #3b82f6) inset;
+}
+.provider-card--no-key {
+  opacity: 0.85;
+}
+.provider-card--no-key.provider-card--selected {
+  border-color: var(--pico-color-amber-500, #f59e0b);
+  background: var(--pico-color-amber-100, #fef3c7);
+  box-shadow: 0 0 0 1px var(--pico-color-amber-500, #f59e0b) inset;
+}
+.provider-card__input {
+  /* El radio nativo lo escondemos visualmente pero queda accesible por
+     teclado y screen readers (no display:none). */
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.provider-card__name {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--pico-color-zinc-900, #18181b);
+}
+.provider-card__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.82em;
+}
+
+@media (max-width: 720px) {
+  .provider-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.settings-model-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0;
+}
+.settings-model-label > span {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+/* <details> de cada provider: el summary muestra todo el estado relevante
+   sin tener que abrirlo (provider, mask, badges). Click expande el form
+   de edición. */
+.key-details {
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 8px;
+  margin-bottom: 0.6rem;
+  background: var(--pico-card-background-color, #fff);
+  overflow: hidden;
+}
+.key-details--current {
+  border-left: 4px solid var(--pico-color-blue-500, #3b82f6);
+}
+.key-details__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 1rem;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.key-details__summary::-webkit-details-marker { display: none; }
+.key-details__summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 0.9rem;
+  color: var(--pico-muted-color, #6b7280);
+  transition: transform 0.12s ease;
+}
+.key-details[open] > .key-details__summary::before {
+  transform: rotate(90deg);
+}
+.key-details__provider {
+  flex: 0 0 auto;
+}
+.key-details__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 400;
+  font-size: 0.88em;
+  margin-left: auto;
+}
+.key-details__mask {
+  font-size: 0.85em;
+  color: var(--pico-muted-color, #6b7280);
+}
+.key-details__body {
+  padding: 0 1rem 1rem;
+  border-top: 1px solid var(--pico-muted-border-color, #e4e4e7);
+}
+.key-details__updated {
+  font-size: 0.85em;
+  margin: 0.6rem 0 0.75rem;
+}
+.key-details__input-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+.key-details__input-row > input {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.key-details__toggle {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.key-details__remove {
+  display: block;
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--pico-muted-border-color, #e4e4e7);
+  font-size: 0.92em;
+}
+.key-details__remove small {
+  display: block;
+  margin-top: 0.2rem;
+  margin-left: 1.6rem;
+}
+
+.settings-actions {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+.settings-actions > button,
+.settings-actions > a {
+  margin: 0;
+}
+
+/* ==========================================================================
+   Centro de Ayuda (/help) — wiki estática, no técnica.
+   ========================================================================== */
+
+.help-hero {
+  margin: 1.5rem 0 2rem;
+}
+.help-hero hgroup p {
+  max-width: 60ch;
+}
+
+.help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  margin: 0 0 2rem;
+}
+
+.help-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.1rem 1.2rem;
+  background: var(--pico-card-background-color, #fff);
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 12px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  position: relative;
+}
+.help-card:hover {
+  border-color: var(--pico-primary, #161616);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+.help-card__index {
+  position: absolute;
+  top: 0.9rem;
+  right: 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--pico-muted-color, #6b7280);
+  background: var(--pico-color-zinc-100, #f4f4f5);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+}
+.help-card__title {
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.3;
+  padding-right: 2rem;
+}
+.help-card__summary {
+  margin: 0;
+  color: var(--pico-muted-color, #6b7280);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.help-card__cta {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--pico-primary, #161616);
+}
+
+.help-callout {
+  background: var(--pico-color-blue-100, #dbeafe);
+  border-left: 4px solid var(--pico-color-blue-500, #3b82f6);
+  padding: 0.85rem 1rem;
+  border-radius: 6px;
+  margin: 1.2rem 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+.help-callout strong { display: inline; margin-right: 0.3rem; }
+
+.help-tip {
+  background: var(--pico-color-amber-100, #fef3c7);
+  border-left: 4px solid var(--pico-color-amber-500, #f59e0b);
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  margin: 1rem 0;
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+.help-tip strong { display: inline; margin-right: 0.3rem; }
+
+.help-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--pico-muted-color, #6b7280);
+  margin: 1rem 0 1rem;
+}
+.help-breadcrumb a { color: inherit; text-decoration: underline; }
+.help-breadcrumb span:last-child { color: var(--pico-color, #161616); font-weight: 600; }
+
+.help-article {
+  max-width: 78ch;
+  margin: 0 auto;
+}
+.help-article__header h1 {
+  margin-bottom: 0.3rem;
+}
+.help-article__lede {
+  font-size: 1.08rem;
+  line-height: 1.6;
+  color: var(--pico-muted-color, #4b5563);
+  border-left: 3px solid var(--pico-color-zinc-300, #d4d4d8);
+  padding-left: 1rem;
+  margin: 0.6rem 0 2rem;
+  font-style: italic;
+}
+.help-article__body h2 {
+  margin-top: 2.4rem;
+  font-size: 1.4rem;
+  border-bottom: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  padding-bottom: 0.4rem;
+}
+.help-article__body h3 {
+  margin-top: 1.6rem;
+  font-size: 1.12rem;
+}
+.help-article__body h4 {
+  margin-top: 1.2rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pico-muted-color, #6b7280);
+}
+.help-article__body p {
+  line-height: 1.65;
+}
+.help-article__body code {
+  background: var(--pico-color-zinc-100, #f4f4f5);
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.88em;
+}
+.help-article__body pre {
+  background: var(--pico-color-zinc-100, #f4f4f5);
+  padding: 0.9rem 1rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  overflow-x: auto;
+}
+.help-article__body pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.93rem;
+}
+.help-table th,
+.help-table td {
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.45;
+}
+.help-table th {
+  background: var(--pico-color-zinc-100, #f4f4f5);
+  font-weight: 600;
+}
+.help-table--compact { font-size: 0.88rem; }
+.help-table--compact th,
+.help-table--compact td { padding: 0.4rem 0.55rem; }
+
+.help-table--ok thead th {
+  background: var(--pico-color-green-100, #d1fae5);
+  color: var(--pico-color-green-700, #065f46);
+}
+.help-table--danger thead th {
+  background: var(--pico-color-red-100, #fee2e2);
+  color: var(--pico-color-red-700, #b91c1c);
+}
+
+.help-svg {
+  margin: 1.4rem 0;
+  padding: 1rem;
+  background: var(--pico-color-zinc-50, #fafafa);
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 10px;
+}
+.help-svg svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.help-svg figcaption {
+  font-size: 0.85rem;
+  color: var(--pico-muted-color, #6b7280);
+  text-align: center;
+  margin-top: 0.6rem;
+  font-style: italic;
+}
+
+.help-glossary {
+  margin: 1rem 0;
+}
+.help-glossary dt {
+  font-weight: 600;
+  margin-top: 0.7rem;
+  color: var(--pico-color, #161616);
+}
+.help-glossary dd {
+  margin: 0.15rem 0 0.4rem 0;
+  color: var(--pico-muted-color, #4b5563);
+  line-height: 1.55;
+}
+
+.help-numbered-steps {
+  padding-left: 1.4rem;
+  margin: 1rem 0;
+}
+.help-numbered-steps li {
+  margin: 0.5rem 0;
+  line-height: 1.6;
+}
+
+/* Tarjetas de entidad (artículo "entidades"). */
+.help-entity-card {
+  background: var(--pico-card-background-color, #fff);
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 12px;
+  padding: 1.1rem 1.3rem;
+  margin: 1.1rem 0;
+}
+.help-entity-card header {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 0.7rem;
+  align-items: start;
+  margin-bottom: 0.6rem;
+}
+.help-entity-card__icon {
+  grid-row: 1 / 3;
+  font-size: 1.7rem;
+  line-height: 1;
+}
+.help-entity-card h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.help-entity-card header p {
+  margin: 0.15rem 0 0;
+  font-size: 0.92rem;
+}
+.help-entity-card__where {
+  margin: 0.7rem 0 0;
+  padding: 0.5rem 0.7rem;
+  background: var(--pico-color-zinc-100, #f4f4f5);
+  border-radius: 6px;
+  font-size: 0.88rem;
+}
+
+/* Secciones del Brand Vault (artículo "brand-vault"). */
+.help-vault-section {
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+  margin: 1rem 0;
+}
+.help-vault-section h3 {
+  margin: 0 0 0.4rem;
+}
+.help-vault-section details {
+  margin: 0.6rem 0;
+}
+.help-vault-section details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--pico-primary, #161616);
+}
+.help-vault-section details pre {
+  margin-top: 0.6rem;
+}
+
+/* Fichas de agente (artículo "agentes"). */
+.help-agent {
+  background: var(--pico-card-background-color, #fff);
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 14px;
+  padding: 1.4rem 1.6rem;
+  margin: 1.6rem 0;
+  scroll-margin-top: 1rem;
+}
+.help-agent__header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--pico-muted-border-color, #e4e4e7);
+}
+.help-agent__avatar {
+  font-size: 2rem;
+  line-height: 1;
+}
+.help-agent__header h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.help-agent__tagline {
+  margin: 0.2rem 0 0;
+  font-size: 0.92rem;
+  color: var(--pico-muted-color, #6b7280);
+  font-style: italic;
+}
+.help-agent__edit {
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0.4rem 0.7rem;
+  border-radius: 6px;
+  background: var(--pico-color-zinc-100, #f4f4f5);
+  color: var(--pico-color, #161616);
+  white-space: nowrap;
+}
+.help-agent__edit:hover {
+  background: var(--pico-color-zinc-200, #e4e4e7);
+}
+.help-agent__example {
+  margin: 0.6rem 0 0;
+}
+.help-agent__example summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Pager prev/next al pie del artículo. */
+.help-article__footer {
+  margin-top: 2.5rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--pico-muted-border-color, #e4e4e7);
+}
+.help-pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+.help-pager__link {
+  display: flex;
+  flex-direction: column;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease;
+}
+.help-pager__link:hover {
+  border-color: var(--pico-primary, #161616);
+}
+.help-pager__link--next { text-align: right; align-items: flex-end; }
+.help-pager__hint {
+  font-size: 0.78rem;
+  color: var(--pico-muted-color, #6b7280);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.help-pager__title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  margin-top: 0.2rem;
+}
+.help-article__back {
+  text-align: center;
+  font-size: 0.9rem;
 }

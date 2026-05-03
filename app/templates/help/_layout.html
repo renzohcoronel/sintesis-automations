@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ article_title }} · Ayuda{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb" class="help-breadcrumb">
+  <a href="/help">Ayuda</a>
+  <span aria-hidden="true">›</span>
+  <span>{{ article_title }}</span>
+</nav>
+
+<article class="help-article">
+  <header class="help-article__header">
+    <h1>{{ article_title }}</h1>
+    {% block lede %}{% endblock %}
+  </header>
+
+  <div class="help-article__body">
+    {% block article %}{% endblock %}
+  </div>
+
+  <footer class="help-article__footer">
+    <div class="help-pager">
+      {% if prev %}
+        <a href="/help/{{ prev.slug }}" class="help-pager__link help-pager__link--prev">
+          <span class="help-pager__hint">Anterior</span>
+          <span class="help-pager__title">{{ prev.title }}</span>
+        </a>
+      {% else %}
+        <span></span>
+      {% endif %}
+      {% if next %}
+        <a href="/help/{{ next.slug }}" class="help-pager__link help-pager__link--next">
+          <span class="help-pager__hint">Siguiente</span>
+          <span class="help-pager__title">{{ next.title }}</span>
+        </a>
+      {% else %}
+        <span></span>
+      {% endif %}
+    </div>
+    <p class="muted help-article__back">
+      <a href="/help">← Volver al índice de Ayuda</a>
+    </p>
+  </footer>
+</article>
+{% endblock %}

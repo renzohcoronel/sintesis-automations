@@ -3,7 +3,7 @@ type: component
 name: agents-content
 path: app/agents/content + app/workflows
 confidence: inferred
-last_verified: 2026-05-02
+last_verified: 2026-05-03
 depends_on: [components/core, components/schemas, components/db, components/validators, components/knowledge, components/tools, components/prompts]
 depended_by: [components/api, components/jobs, components/web]
 owners: []
@@ -25,17 +25,24 @@ load_context (executor)
   → context_analyst (Agent)        → StrategicBrief
     → prepare_ideator_input (executor)
       → ideator (Agent)            → ContentIdeas (≥1.5x pieces_per_cycle)
-        → prepare_calendarizer_input (executor)
-          → calendarizer (Agent)   → CalendarizerOutput (skeletons)
-            → persist_skeleton (executor)
-              → Loop per_piece (max=200, end=all_pieces_processed):
-                  pop_next_piece
-                  Condition plan.includes_copy:
-                    then: Loop copy_retry (max=3, end=no_violations):
-                          prepare_copy_input → copy_generator (Agent) → run_validators
-                    else: apply_naming_only
-                  persist_piece
-              → finalize (executor)
+        → gate_after_ideator (executor)
+          → prepare_calendarizer_input (executor)
+            → calendarizer (Agent) → CalendarizerOutput (skeletons)
+              → persist_skeleton (executor)
+                → Condition plan.includes_copy:
+                    then:
+                      prepare_batch_input (executor)
+                      copy_batch_generator (Agent) → BatchCopyOutput   # 1 LLM call
+                      merge_and_validate_batch (executor)              # → clean_pieces / retry_queue
+                      Condition has_pending_retries:
+                        then: Loop retry_failed_pieces (max=200, end=retry_queue_empty):
+                                pop_next_retry
+                                prepare_retry_input (con violaciones + siblings clean)
+                                copy_generator (Agent, single retry)
+                                merge_and_validate_single             # reencola hasta MAX_RETRY_ATTEMPTS=2
+                    else: apply_naming_to_skeletons
+                → persist_all (executor, commit-per-piece)
+                → finalize (executor)
 ```
 
 - **Cantidades del plan = mensuales, ciclos = quincenales**: el `load_context` executor llama `monthly_to_biweekly_format_mix(plan.format_mix, cycle_start)` para repartir el mensual en la 1ra mitad (días 1-15, `ceil(monthly/2)`) o la 2da (días 16+, `floor(monthly/2)`). Lo que recibe el calendarizer ya es la matriz quincenal — la `validate_format_distribution` chequea contra esa cantidad reducida. Suma de las dos quincenas = total mensual del plan.
@@ -61,14 +68,15 @@ load_context (executor)
 
 ## Public API
 
-- `build_content_workflow() -> Workflow` — `app/workflows/content_workflow.py`. Construye el Workflow con un snapshot fresco de settings por agente (4 lecturas a `resolve_runtime_settings`).
+- `build_content_workflow() -> Workflow` — `app/workflows/content_workflow.py`. Construye el Workflow con un snapshot fresco de settings por agente (5 lecturas a `resolve_runtime_settings`).
 - `run_workflow_for_run(*, agent_run_id, client_id, weekly_trends=None, commercial_dates=None, cycle_focus="") -> None` — `app/api/services/strategy_runner.py`. Pensado para BackgroundTask: invoca `await workflow.arun(input=..., session_id=...)`, mapea `WorkflowRunOutput.metrics` al `agent_run` row, marca status `success`/`failed`. Abre su propia `SessionLocal()`.
 - `create_agent_run_for_strategy(db, *, client_id, client_slug, weekly_trends=None) -> AgentRun` — crea el row con `status='running'` antes del background task. El `agent_name` se mantiene `strategy_coordinator` para no romper queries de UI que filtran por nombre (renombrarlo es trabajo de UI nueva).
 - `build_context_analyst(*, api_key, model_override) -> Agent` — `app/agents/content/context_analyst.py`.
 - `build_ideator(*, api_key, model_override) -> Agent` — `app/agents/content/ideator.py`.
 - `build_calendarizer(*, api_key, model_override) -> Agent` + helpers `validate_format_distribution`, `validate_dates_in_range` — `app/agents/content/calendarizer.py`.
-- `build_copy_generator(*, api_key, model_override) -> Agent` — `app/agents/content/copy_generator.py`. El único agente con tools (`get_brand_vault_context`).
-- Executors en `app/workflows/executors.py`: `load_context`, `prepare_ideator_input`, `prepare_calendarizer_input`, `persist_skeleton`, `pop_next_piece`, `prepare_copy_input`, `run_validators`, `apply_naming_only`, `persist_piece`, `finalize`. Plus el evaluator `plan_includes_copy` (lee `session_state["includes_copy"]`) y los end_condition `all_pieces_processed`, `no_violations`.
+- `build_copy_batch_generator(*, api_key, model_override) -> Agent` — `app/agents/content/copy_batch_generator.py`. Pass 1: 1 LLM call con todas las skeletons + brand vault + brief. Tool `get_brand_vault_context`.
+- `build_copy_generator(*, api_key, model_override) -> Agent` — `app/agents/content/copy_generator.py`. Pass 2: retry single con siblings clean como contexto. Tool `get_brand_vault_context`.
+- Executors en `app/workflows/executors.py`: `load_context`, `prepare_ideator_input`, `gate_after_ideator`, `prepare_calendarizer_input`, `persist_skeleton`, `prepare_batch_input`, `merge_and_validate_batch`, `pop_next_retry`, `prepare_retry_input`, `merge_and_validate_single`, `apply_naming_to_skeletons`, `persist_all`, `finalize`. Plus el evaluator `plan_includes_copy` (lee `session_state["includes_copy"]`), `has_pending_retries` (lee `session_state["retry_queue"]`) y el end_condition `retry_queue_empty`.
 - `app/agents/base.py`:
   - `resolve_runtime_settings(db, agent_name) -> tuple[str, str]` — `(api_key, model_id)` con precedencia env > SQLite > env-default > constant. Asimetría empty-string entre key y modelo (ver Quirk).
   - `model_for(agent_name, *, api_key, model_override) -> Claude` — kwargs requeridos.
@@ -93,16 +101,16 @@ load_context (executor)
 ### commit-per-piece-leaves-cycle-in-draft
 
 **Symptom:** Una `ContentCycle` row existe con `status="draft"` y solo algunas piezas presentes después de un crash mid-run.
-**Root cause:** El executor `persist_piece` commitea cada pieza en su propio `SessionLocal()`. Si el workflow crashea, las piezas ya escritas quedan; el cycle no se rollbackea. Es deliberado — partial-write se prefiere a perder todo, el operador puede salvarlo desde la UI.
+**Root cause:** El executor `persist_all` commitea cada pieza en su propio `SessionLocal()` (commit-per-piece). Si el workflow crashea entre piezas, las ya escritas quedan; el cycle no se rollbackea. Es deliberado — partial-write se prefiere a perder todo, el operador puede salvarlo desde la UI.
 **Workaround:** Inspeccionar el último `agent_run` row del cliente (`error_message`) y revisar las piezas parciales en `/clients/{slug}/cycles/{id}`.
-**Prevention:** Si la semántica deseada cambia a "all-or-nothing", envolver el `per_piece` Loop en una transacción única — pero eso pierde el beneficio HITL.
-**Source:** `app/workflows/executors.py:persist_piece`.
+**Prevention:** Si la semántica deseada cambia a "all-or-nothing", envolver `persist_all` en una transacción única — pero eso pierde el beneficio HITL.
+**Source:** `app/workflows/executors.py:persist_all`.
 
 ### runtime-settings-snapshot-resolved-once-at-workflow-build
 
 **Symptom:** Cambiar la API key o el modelo en `/settings` mid-run afecta al run en curso. O al revés: cambios en `app_settings` durante un run no se ven hasta el próximo trigger.
 **Root cause:** Si cada `build_*` o cada retry resolvía settings independientemente, dos llamadas dentro del mismo run podían ver valores distintos. Eso rompe la auditabilidad: `agent_run.metadata_json["model_snapshot"]` no podría ser una tupla coherente.
-**Workaround:** `build_content_workflow()` llama `resolve_runtime_settings(db, agent_name)` UNA vez por agente al construir el Workflow, guarda los valores en variables locales, los pasa como kwargs a `build_<agent>(api_key=..., model_override=...)`. El BackgroundTask llama `build_content_workflow()` UNA vez al inicio del run; los retries del `copy_retry` Loop reusan el mismo agent (mismo modelo + misma key).
+**Workaround:** `build_content_workflow()` llama `resolve_runtime_settings(db, agent_name)` UNA vez por agente al construir el Workflow (5 agentes = 5 lecturas), guarda los valores en variables locales, los pasa como kwargs a `build_<agent>(api_key=..., model_override=...)`. El BackgroundTask llama `build_content_workflow()` UNA vez al inicio del run; los retries del Loop `retry_failed_pieces` reusan el mismo `copy_generator` (mismo modelo + misma key).
 **Prevention:** Cualquier nuevo agente del pipeline debe seguir el patrón: factory `build_<agent>(*, api_key, model_override)` con kwargs requeridos para que mypy atrape olvidos. NO leer env/DB dentro de los executors o agents — el snapshot se hace upstream y se propaga.
 **Source:** `app/agents/base.py:resolve_runtime_settings`, `app/workflows/content_workflow.py:build_content_workflow`.
 
@@ -132,14 +140,17 @@ load_context (executor)
 
 ## Sources
 
-- `app/workflows/content_workflow.py` — Workflow Agno declarativo: 4 agentes + executors + Loop/Condition + `SqliteDb` + `telemetry=False`
-- `app/workflows/executors.py` — funciones Python para los pasos no-LLM (`load_context`, `prepare_*`, `persist_*`, `run_validators`, etc.)
+- `app/workflows/content_workflow.py` — Workflow Agno declarativo: 5 agentes + executors + Loop/Condition + `SqliteDb` + `telemetry=False`
+- `app/workflows/executors.py` — funciones Python para los pasos no-LLM (`load_context`, `prepare_*`, `merge_and_validate_*`, `pop_next_retry`, `apply_naming_to_skeletons`, `persist_all`, `finalize`)
 - `app/agents/content/context_analyst.py` — Agno Agent factory; `output_schema=StrategicBrief`
 - `app/agents/content/ideator.py` — Agno Agent factory; `output_schema=ContentIdeas`
 - `app/agents/content/calendarizer.py` — Agno Agent factory; `output_schema=CalendarizerOutput`; helpers `validate_format_distribution`, `validate_dates_in_range`
-- `app/agents/content/copy_generator.py` — Agno Agent factory con tool `get_brand_vault_context`; output `ContentPiece`
+- `app/agents/content/copy_batch_generator.py` — Agno Agent factory con tool `get_brand_vault_context`; output `BatchCopyOutput` (Pass 1: batch coherente)
+- `app/agents/content/copy_generator.py` — Agno Agent factory con tool `get_brand_vault_context`; output `CopyContent` (Pass 2: retry single)
 - `app/agents/base.py` — `resolve_runtime_settings`, `model_for`, `base_agent_kwargs` con kwargs requeridos
 - `app/api/services/strategy_runner.py` — `create_agent_run_for_strategy` + `run_workflow_for_run` (BackgroundTask entry)
 - `app/schemas/strategic_brief.py` — `StrategicBrief`, `ContentIdea`, `ContentIdeas` (schemas intermedios; no se persisten en SQLite)
-- `prompts/content/{context_analyst,ideator,calendarizer,copy_generator}.md` — instrucciones por agente
+- `app/schemas/content_piece.py` — `CopyContent`, `BatchCopyOutput`, `ContentPiece`
+- `app/core/constants.py:MAX_RETRY_ATTEMPTS` — budget del Loop `retry_failed_pieces`
+- `prompts/content/{context_analyst,ideator,calendarizer,copy_batch_generator,copy_generator}.md` — instrucciones por agente
 - `app/db/repositories/agent_run_repo.py:set_model_snapshot` — escribe `metadata_json["model_snapshot"]` desde el `load_context` step

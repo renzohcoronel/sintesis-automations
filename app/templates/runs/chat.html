@@ -118,8 +118,12 @@
     const input = preparedInputs.get(stepName);
     if (!input) return '';
     return `
-      <details class="chat-msg__input" open>
-        <summary><strong>Input</strong> (${input.length} chars)</summary>
+      <details class="chat-msg__io chat-msg__io--input" open>
+        <summary>
+          <span class="chat-msg__io-icon" aria-hidden="true">📥</span>
+          <span class="chat-msg__io-label">Input</span>
+          <span class="chat-msg__io-meta muted">· ${input.length} chars</span>
+        </summary>
         <pre>${escapeHtml(input)}</pre>
       </details>`;
   }
@@ -129,9 +133,10 @@
     if (persona.role === 'system') {
       return bubble(persona, stepName, `<p class="chat-msg__sysline">${escapeHtml(SYSTEM_LABELS[stepName] || stepName)}</p>`, false);
     }
+    // Mismo orden que el bubble persistido: Input arriba, Output abajo.
     const body =
-      `<p class="chat-msg__content"><em>escribiendo…</em> <span aria-busy="true"></span></p>` +
-      inputDetailsHtml(stepName);
+      inputDetailsHtml(stepName) +
+      `<p class="chat-msg__io chat-msg__io--output chat-msg__io--inline"><em>escribiendo…</em> <span aria-busy="true"></span></p>`;
     return bubble(persona, stepName, body, false);
   }
 
@@ -144,8 +149,11 @@
     let text = content == null ? '' : (typeof content === 'string' ? content : JSON.stringify(content));
     if (text.length > 240) text = text.slice(0, 240) + '…';
     const body =
-      `<p class="chat-msg__content"><strong>Output:</strong> ${escapeHtml(text)}</p>` +
-      inputDetailsHtml(stepName);
+      inputDetailsHtml(stepName) +
+      `<p class="chat-msg__io chat-msg__io--output chat-msg__io--inline">` +
+        `<span class="chat-msg__io-icon" aria-hidden="true">📤</span>` +
+        `<strong>Output:</strong> ${escapeHtml(text)}` +
+      `</p>`;
     return bubble(persona, stepName, body, isError);
   }
 
@@ -173,8 +181,11 @@
       const existing = thread.querySelector(`[data-step-active="${d.step_name}"]`);
       if (existing) {
         const body = existing.querySelector('.chat-msg__body');
-        if (body && !body.querySelector('.chat-msg__input')) {
-          body.insertAdjacentHTML('beforeend', inputDetailsHtml(d.step_name));
+        if (body && !body.querySelector('.chat-msg__io--input')) {
+          // Insertamos antes del Output para mantener el orden Input→Output.
+          const output = body.querySelector('.chat-msg__io--output');
+          if (output) output.insertAdjacentHTML('beforebegin', inputDetailsHtml(d.step_name));
+          else body.insertAdjacentHTML('beforeend', inputDetailsHtml(d.step_name));
         }
       }
     }

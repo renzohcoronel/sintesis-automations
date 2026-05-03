@@ -1,0 +1,145 @@
+{% extends "help/_layout.html" %}
+{% block lede %}
+<p class="help-article__lede">
+  El Brand Vault es el documento más importante de cada cliente. Lo escribís una vez,
+  los agentes lo leen mil. Si está bien hecho, la IA escribe como tu marca; si está mal hecho,
+  vas a estar editando piezas a mano todo el tiempo. Vale la pena cuidarlo.
+</p>
+{% endblock %}
+
+{% block article %}
+
+<h2>¿Qué es exactamente?</h2>
+<p>
+  Un archivo Markdown con seis secciones estructuradas. La estructura es estricta — los agentes
+  esperan ese formato — pero el contenido es 100% libre y específico de cada marca.
+</p>
+
+<h2>Las 6 secciones</h2>
+
+<section class="help-vault-section">
+  <h3>1. Identidad de Marca</h3>
+  <p>Quién es la marca, qué hace, qué la diferencia.</p>
+  <details>
+    <summary>Ver ejemplo</summary>
+    <pre><code>- Sector/Industria: Indumentaria deportiva.
+- Misión: Inspirar a cada atleta del mundo.
+- Visión: Crear el mejor equipamiento deportivo.
+- Valores fundamentales: Innovación, performance, comunidad.
+- Propuesta de valor única: Tecnología deportiva premium.
+- Diferencial competitivo: Investigación constante en biomecánica.</code></pre>
+  </details>
+  <p class="muted">Los agentes la usan para entender el contexto general de cada pieza.</p>
+</section>
+
+<section class="help-vault-section">
+  <h3>2. Voz y Tono</h3>
+  <p>Cómo habla la marca. <strong>Ésta es la sección que más impacta el output.</strong></p>
+  <details>
+    <summary>Ver ejemplo</summary>
+    <pre><code>- Personalidad de marca: Inspiradora, directa, motivadora.
+- Nivel de formalidad (1-10): 4
+- Usa humor: sí, sutil
+- Tecnicismos: medios
+- Palabras/frases que SÍ usa: desafío, performance, comunidad
+- Palabras/frases PROHIBIDAS: barato, lowcost, descuento masivo
+- Ejemplos de copys representativos: "Just do it"</code></pre>
+  </details>
+  <aside class="help-tip">
+    <strong>Las palabras prohibidas son una regla dura.</strong> Si una pieza generada las contiene,
+    la validación falla automáticamente. No es una sugerencia, es bloqueo.
+  </aside>
+</section>
+
+<section class="help-vault-section">
+  <h3>3. User Persona Principal</h3>
+  <p>El cliente ideal de la marca. Cuanto más específico, mejor.</p>
+  <details>
+    <summary>Ver ejemplo</summary>
+    <pre><code>- Nombre ficticio: Lucas Atleta
+- Edad y género: 25-35, hombre
+- Ubicación: CABA y GBA
+- Pain points (top 3): falta de tiempo, lesiones, motivación
+- Aspiraciones: correr maratón, mejorar marcas
+- Dónde consume contenido: instagram, tiktok
+- Objeciones de compra: precio</code></pre>
+  </details>
+  <p class="muted">El Ideador usa la persona para que las ideas conecten con el público real.</p>
+</section>
+
+<section class="help-vault-section">
+  <h3>4. Pilares de Contenido</h3>
+  <p>
+    Las categorías estratégicas en las que se divide la comunicación, con el porcentaje sugerido
+    de cada una.
+  </p>
+  <details>
+    <summary>Ver ejemplo</summary>
+    <pre><code>- Educativo (40%): Tips de entrenamiento.
+- Venta (30%): Lanzamientos.
+- Comunidad (20%): Historias reales.
+- Autoridad (10%): Atletas profesionales.</code></pre>
+  </details>
+  <p class="muted">Si en un ciclo querés desviarte de estos porcentajes (ej. mes de lanzamiento → más venta), podés sumar
+  <code>cycle_pillars</code> al disparar la generación. Lo cuenta el artículo de agentes.</p>
+</section>
+
+<section class="help-vault-section">
+  <h3>5. Diccionario SEO</h3>
+  <p>Hashtags y keywords que la marca usa <em>siempre</em>, y los que <em>nunca</em> debe usar.</p>
+  <details>
+    <summary>Ver ejemplo</summary>
+    <pre><code>- Keywords principales: running, training, performance
+- Keywords secundarias: zapatillas, pace
+- Hashtags core (siempre usar): #JustDoIt, #NikeRunning, #Performance
+- Hashtags rotativos por pilar: #TipsRunning, #NikeCommunity
+- Hashtags PROHIBIDOS: #cheap, #sale50</code></pre>
+  </details>
+  <aside class="help-tip">
+    <strong>Solo se permiten hashtags listados.</strong> El validador rechaza cualquier hashtag que
+    no aparezca acá — esto evita que la IA invente etiquetas raras.
+  </aside>
+</section>
+
+<section class="help-vault-section">
+  <h3>6. Restricciones y Compliance</h3>
+  <p>Lo que la marca <strong>nunca</strong> puede mencionar: competidores, temas vetados, claims regulatorios.</p>
+  <details>
+    <summary>Ver ejemplo</summary>
+    <pre><code>- Competidores excluidos: Adidas, Puma, Under Armour
+- Temas vetados: política, religión, performance ilegal
+- Claims regulatorios: no usar "el mejor" sin respaldo
+- Disclaimers obligatorios: ninguno</code></pre>
+  </details>
+</section>
+
+<h2>Cómo lo leen los agentes</h2>
+<p>
+  Cuando se dispara un ciclo, el sistema indexa el Brand Vault en una base vectorial
+  (LanceDB) — esto le permite a los agentes consultarlo de forma semántica vía la
+  herramienta <code>get_brand_vault_context</code>. En cada decisión que toman, los
+  agentes pueden traer los fragmentos más relevantes.
+</p>
+<p class="muted">
+  En la práctica: no necesitás repetir información en el prompt. Si está en el Vault, los agentes la encuentran.
+</p>
+
+<h2>Tres reglas de oro al escribirlo</h2>
+<ol class="help-numbered-steps">
+  <li><strong>Sé específico, no aspiracional.</strong> "Voz directa, sin rodeos" es útil. "Voz que conecta" es ruido.</li>
+  <li><strong>Listas mejor que párrafos.</strong> Los agentes parsean mejor bullets que prosa. La estructura del ejemplo es la recomendada.</li>
+  <li><strong>Las prohibiciones son críticas.</strong> Lo que pongas en "prohibidas" se chequea con código, no con IA. Si no lo listás, no se filtra.</li>
+</ol>
+
+<h2>¿Cuándo conviene actualizarlo?</h2>
+<dl class="help-glossary">
+  <dt>Cambia la voz o el tono</dt>
+  <dd>Crítico. Si no actualizás, la IA va a seguir hablando con la voz vieja.</dd>
+  <dt>Hay un lanzamiento nuevo o una línea de producto</dt>
+  <dd>Sumá keywords y hashtags asociados. Mejora la precisión semántica.</dd>
+  <dt>Cambia un competidor relevante</dt>
+  <dd>Importante: actualizá la lista de exclusiones para que no se cuele en un copy.</dd>
+  <dt>Cambia un dato de identidad menor (ej. dirección de oficina)</dt>
+  <dd>Probablemente no haga falta — los agentes no lo usan.</dd>
+</dl>
+{% endblock %}

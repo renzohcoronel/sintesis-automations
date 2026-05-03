@@ -28,17 +28,38 @@
     {% if p.role == 'system' %}
       <p class="chat-msg__sysline">{{ msg.content }}</p>
     {% else %}
-      {# Output del agente. #}
+      {# Orden de lectura: Input (qué le pedimos) → Output (qué respondió)
+         → Raw (solo si el schema parse falló). En un chat se lee
+         usuario→agente; replicamos esa secuencia. #}
+
+      {% if msg.input_text %}
+      <details class="chat-msg__io chat-msg__io--input"{% if highlight_io %} open{% endif %}>
+        <summary>
+          <span class="chat-msg__io-icon" aria-hidden="true">📥</span>
+          <span class="chat-msg__io-label">Input</span>
+          <span class="chat-msg__io-meta muted">· {{ msg.input_text | length }} chars</span>
+        </summary>
+        <pre>{{ msg.input_text }}</pre>
+      </details>
+      {% endif %}
+
       {% if msg.schema_parse_failed %}
-        <p class="chat-msg__warning"><strong>Output vacío</strong> — el LLM no devolvió texto parseable contra el schema. Mirá el input para entender qué le pedimos.</p>
+        <p class="chat-msg__warning"><strong>Output vacío</strong> — el LLM no devolvió texto parseable contra el schema. Mirá el Input arriba y la respuesta cruda más abajo para entender qué pasó.</p>
       {% elif msg.content %}
         {% if msg.content | length > 240 %}
-        <details class="chat-msg__content"{% if highlight_io %} open{% endif %}>
-          <summary><strong>Output</strong> — {{ msg.content[:200] }}…</summary>
+        <details class="chat-msg__io chat-msg__io--output"{% if highlight_io %} open{% endif %}>
+          <summary>
+            <span class="chat-msg__io-icon" aria-hidden="true">📤</span>
+            <span class="chat-msg__io-label">Output</span>
+            <span class="chat-msg__io-meta muted">· {{ msg.content | length }} chars</span>
+          </summary>
           <pre>{{ msg.content }}</pre>
         </details>
         {% else %}
-        <p class="chat-msg__content"><strong>Output:</strong> {{ msg.content }}</p>
+        <p class="chat-msg__io chat-msg__io--output chat-msg__io--inline">
+          <span class="chat-msg__io-icon" aria-hidden="true">📤</span>
+          <strong>Output:</strong> {{ msg.content }}
+        </p>
         {% endif %}
       {% else %}
         <p class="muted"><em>(sin output)</em></p>
@@ -47,17 +68,13 @@
       {# Respuesta cruda del LLM antes del schema parse. Solo aparece cuando
          es distinta del content (típicamente: schema fail con texto del LLM). #}
       {% if msg.raw_output %}
-      <details class="chat-msg__raw"{% if highlight_io %} open{% endif %}>
-        <summary><strong>Respuesta cruda del LLM</strong> (antes del parse · {{ msg.raw_output | length }} chars)</summary>
+      <details class="chat-msg__io chat-msg__io--raw"{% if highlight_io %} open{% endif %}>
+        <summary>
+          <span class="chat-msg__io-icon" aria-hidden="true">🐛</span>
+          <span class="chat-msg__io-label">Respuesta cruda del LLM</span>
+          <span class="chat-msg__io-meta muted">· antes del parse · {{ msg.raw_output | length }} chars</span>
+        </summary>
         <pre>{{ msg.raw_output }}</pre>
-      </details>
-      {% endif %}
-
-      {# Input del agente — el prompt completo. Auto-expandido cuando algo falló. #}
-      {% if msg.input_text %}
-      <details class="chat-msg__input"{% if highlight_io %} open{% endif %}>
-        <summary><strong>Input</strong> ({{ msg.input_text | length }} chars)</summary>
-        <pre>{{ msg.input_text }}</pre>
       </details>
       {% endif %}
     {% endif %}

@@ -27,6 +27,7 @@ from app.api.routes.ui import brand_vault as ui_brand_vault
 from app.api.routes.ui import clients as ui_clients
 from app.api.routes.ui import cycles as ui_cycles
 from app.api.routes.ui import dashboard as ui_dashboard
+from app.api.routes.ui import help as ui_help
 from app.api.routes.ui import notion_sync as ui_notion_sync
 from app.api.routes.ui import pieces as ui_pieces
 from app.api.routes.ui import prompts as ui_prompts
@@ -101,6 +102,7 @@ app.include_router(ui_prompts.router, tags=["ui"])
 app.include_router(ui_notion_sync.router, tags=["ui"])
 app.include_router(ui_service_plans.router, tags=["ui"])
 app.include_router(ui_settings.router, tags=["ui"])
+app.include_router(ui_help.router, tags=["ui"])
 
 
 if __name__ == "__main__":

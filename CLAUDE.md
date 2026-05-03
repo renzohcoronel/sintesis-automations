@@ -67,7 +67,7 @@ La grilla landing en Notion DB Grilla as `borrador_ia` sigue siendo MANUAL desde
 
 ### Plataformas y formatos vienen del `ServicePlan` del cliente
 
-Grid Planner and Copy Generator prompts (`prompts/content/*.md`) reference Instagram, Facebook, LinkedIn, TikTok, YouTube, X. Per-platform character/hashtag limits live in `app/core/constants.py:PLATFORM_LIMITS`.
+Calendarizer and Copy (batch + retry) prompts (`prompts/content/*.md`) reference Instagram, Facebook, LinkedIn, TikTok, YouTube, X. Per-platform character/hashtag limits live in `app/core/constants.py:PLATFORM_LIMITS`.
 
 Cada cliente tiene un `service_plan_id` (NOT NULL) que apunta a un `ServicePlan`. El plan declara cantidades **mensuales** en `format_mix: dict[Platform, dict[ContentFormat, monthly_count]]`. El workflow las reparte automáticamente entre las dos quincenas del mes (`monthly_to_biweekly_format_mix(monthly_mix, cycle_start)`): 1ra mitad usa `ceil(monthly/2)`, 2da mitad usa `floor(monthly/2)`. La suma de ambas quincenas siempre = total mensual. El calendarizer recibe la matriz quincenal y la respeta exacto. El workflow saltea el Copy Generator si `plan.includes_copy=False`. Para habilitar una plataforma nueva: ningún cambio de schema — basta crear un plan que la incluya.
 
@@ -125,7 +125,7 @@ The UI exposes:
 
 ### Prompts as data
 
-Prompts live in `prompts/content/*.md` (4 files: `context_analyst.md`, `ideator.md`, `calendarizer.md`, `copy_generator.md`) as Markdown, **not** as Python strings. Loaded via `app/core/prompts.py:load_prompt`. When changing agent behavior, edit the Markdown, not the Python.
+Prompts live in `prompts/content/*.md` (5 files: `context_analyst.md`, `ideator.md`, `calendarizer.md`, `copy_batch_generator.md`, `copy_generator.md`) as Markdown, **not** as Python strings. Loaded via `app/core/prompts.py:load_prompt`. When changing agent behavior, edit the Markdown, not the Python.
 
 `seed_prompts_if_empty()` corre al lifespan en modo **aditivo**: importa de disco solo los `.md` que aún no estén en la tabla `prompts`. Esto permite agregar un agente nuevo + su prompt y que aparezca solo en el próximo arranque, sin tocar código de seed.
 
@@ -162,7 +162,7 @@ Every agent execution writes a row to `agent_runs` (`client_id`, `agent_name`, `
 
 What you can rely on existing in the code right now:
 
-- **Pipeline Agno Workflow**: Context Analyst → Ideator → Calendarizer → Copy Generator (este último condicional según `plan.includes_copy`) → validators (Brand Compliance + Format), con retry-with-feedback (max 3 attempts) en el Copy Loop nativo de Agno. Pieces que persisten violaciones tras agotar el budget caen a `requiere_revision_manual`. Cada `ContentPiece` persiste en commit propio. Tokens/cost agregados desde `WorkflowRunOutput.metrics` y escritos en `agent_runs` al cierre.
+- **Pipeline Agno Workflow (5 agentes)**: Context Analyst → Ideator → Calendarizer → Copy Batch Generator (Pass 1: 1 LLM call con todas las skeletons + brand vault + brief, coherencia narrativa cross-pieza) → Loop `retry_failed_pieces` con Copy Generator single (Pass 2: solo piezas que fallan validación, recibe siblings clean como contexto, `MAX_RETRY_ATTEMPTS=2`) → validators (Brand Compliance + Format). Todo el bloque copy es condicional según `plan.includes_copy`; si es `False` se aplica solo naming a las skeletons. Pieces que agotan retries caen a `requiere_revision_manual`. `persist_all` hace commit-per-piece. Tokens/cost agregados desde `WorkflowRunOutput.metrics` y escritos en `agent_runs` al cierre.
 - **`ServicePlan` como contrato comercial**: `service_plans.format_mix` (matriz `{platform: {format: count}}`) define exactamente la grilla esperada por ciclo. CRUD desde `/service-plans`.
 - **Per-client Brand Vault**: parsed from `brand_vaults/{slug}.md` and indexed into LanceDB. Retrieval available to Copy Generator via the `get_brand_vault_context` tool.
 - **Notion service** with rate-limited client (`app/services/notion/client.py`) and typed helpers for Clients DB, Content Grid DB, Trends DB, Commercial Dates DB (`app/services/notion/databases.py`).
@@ -208,7 +208,7 @@ Use this as the source of truth when in doubt — the older `docs/01-` through `
 - **Live SQLite tables (nuestras):** `clients`, `service_plans`, `okrs`, `content_cycles`, `content_pieces`, `agent_runs`, `brand_vaults`, `brand_vault_versions`, `brand_vault_edits`, `prompts`, `prompt_versions`, `app_settings`. **Agno-managed (en el mismo file):** `agno_sessions`, `agno_schema_versions`. Las tablas `agent_messages` y `run_steps` (tracing hand-rolled) se removieron — el detalle por step ahora vive en las tablas de Agno. No `platform_metrics`, no `creative_orders`, no `anomaly_alerts`.
 - **External services in `app/services/`:** only `notion/`. No Meta, Google Ads, GA4, or Slack clients exist in the codebase.
 - **Notifications:** no human channel. `structlog` events to stdout, `agent_runs` rows, y las tablas Agno (`agno_sessions`) son el registro de ejecución.
-- **Prompts:** four files under `prompts/content/` (`context_analyst.md`, `ideator.md`, `calendarizer.md`, `copy_generator.md`). No `prompts/reporting/`.
+- **Prompts:** five files under `prompts/content/` (`context_analyst.md`, `ideator.md`, `calendarizer.md`, `copy_batch_generator.md`, `copy_generator.md`). No `prompts/reporting/`.
 - **Routes:** `/health`, `/health/detailed`, `/api/clients/*`, `/api/triggers/generate-cycle/{slug}`, plus the UI: `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/clients/{slug}/runs`, `/pieces/{id}` (+ `POST /pieces/{id}/approve-override` and `/edit`), `POST /clients/{slug}/generate`, `POST /triggers/generate-all`, `GET /api/runs/{run_id}/status`, `/service-plans` (lista + CRUD). Removida `/runs/{id}/timeline` (el detalle del step tree vive ahora en las tablas Agno; la próxima iteración de UI lo expone desde ahí).
 - **No scheduler.** APScheduler fue removido — la generación es 100% disparo manual (botón en dashboard o trigger per-cliente). No hay jobs cron de ningún tipo.
 - **No `tests/` directory and no `pytest` deps.** Verification is mypy + ruff + curl + logs.

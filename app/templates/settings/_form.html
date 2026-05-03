@@ -1,4 +1,11 @@
-{# Partial form para /settings — devuelto stand-alone en POST para HTMX swap. #}
+{# Partial form para /settings — devuelto stand-alone en POST para HTMX swap.
+
+   Layout: jerárquico, no plano.
+     1. Hero card "Configuración activa" — qué corre HOY (provider+model+key).
+     2. Segmented control de provider (3 cards) + select de modelo.
+     3. <details> colapsados, uno por provider, para editar/remover keys.
+
+   La key activa va arriba del todo; las alternativas no compiten visualmente. #}
 <article id="settings-form">
   {% if form_error %}
     <p class="error" role="alert"><strong>{{ form_error }}</strong></p>
@@ -10,80 +17,164 @@
     <p class="success" role="status"><strong>Guardado {{ saved_at }} UTC.</strong></p>
   {% endif %}
 
+  {# === Hero: configuración activa ====================================== #}
+  <section class="settings-hero" aria-labelledby="settings-hero-title">
+    <div class="settings-hero__label">Configuración activa</div>
+    <h2 id="settings-hero-title" class="settings-hero__title">
+      {{ provider_labels[provider_current] }}
+      <span class="settings-hero__sep">·</span>
+      {{ model_id_current_label }}
+    </h2>
+    <div class="settings-hero__meta">
+      <span>
+        Key:
+        <code>{{ current_provider_key_mask }}</code>
+        {% if current_provider_key_updated_at %}
+          <span class="muted">· actualizada {{ current_provider_key_updated_at }} UTC</span>
+        {% endif %}
+      </span>
+    </div>
+    {% if env_overrides %}
+      <div class="settings-hero__override" role="status">
+        <strong>⚠ Override por env activo</strong> — los siguientes agentes ignoran
+        la selección de abajo:
+        <ul class="settings-hero__override-list">
+          {% for agent_name, env_value in env_overrides %}
+            <li>
+              <code>AGENT_MODEL_{{ agent_name|upper }}</code> = <code>{{ env_value }}</code>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </section>
+
   <form
     hx-post="/settings"
     hx-target="#settings-form"
     hx-swap="outerHTML"
   >
-    {% for provider in providers %}
-    <fieldset>
-      <legend><strong>API key de {{ provider_labels[provider] }}</strong></legend>
-      <p class="muted">
-        Actual: <code>{{ key_masks[provider] }}</code>
-        {% if key_last_saved[provider] %}· última actualización: {{ key_last_saved[provider] }} UTC{% endif %}
+    {# === Segmented control: provider + modelo ========================== #}
+    <fieldset class="settings-section">
+      <legend>Cambiar provider y modelo</legend>
+      <p class="muted settings-section__hint">
+        Aplica al próximo run — los runs en curso usan el snapshot del momento del start.
       </p>
-      <label for="api-key-{{ provider }}">
-        Nueva key (dejar vacío para no tocar la guardada)
-        <input
-          id="api-key-{{ provider }}"
-          name="{{ provider }}_api_key"
-          type="password"
-          value="{{ key_values[provider] }}"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="{% if provider == 'anthropic' %}sk-ant-...{% elif provider == 'openrouter' %}sk-or-...{% else %}sk-...{% endif %}"
-        >
-      </label>
-      <button
-        type="button"
-        class="secondary"
-        data-target="api-key-{{ provider }}"
-        onclick="(function(b){var i=document.getElementById(b.dataset.target);i.type=(i.type==='password'?'text':'password');b.textContent=(i.type==='password'?'Mostrar':'Ocultar');})(this)"
-      >Mostrar</button>
-      <label>
-        <input type="checkbox" name="remove_{{ provider }}_key" value="1">
-        Remover la key guardada de {{ provider_labels[provider] }} al guardar
-        (no se puede combinar con escribir una nueva en el mismo campo).
-      </label>
-    </fieldset>
-    {% endfor %}
 
-    <fieldset>
-      <legend><strong>Provider y modelo activo</strong></legend>
-      <p class="muted">
-        Actual resuelto: <code>{{ provider_labels[provider_current] }}</code> /
-        <code>{{ model_id_current }}</code>.
-        El env <code>AGENT_MODEL_*</code> per-agente puede sobrescribir esto si
-        está seteado (formato <code>provider:model</code> o solo <code>model</code>
-        para Anthropic — override deliberado, no fallback de credenciales).
-      </p>
-      <label for="provider-select">
-        Provider
-        <select
-          id="provider-select"
-          name="default_provider"
-          hx-get="/settings/models"
-          hx-trigger="change"
-          hx-target="#model-select-container"
-          hx-swap="innerHTML"
-          hx-include="this"
-        >
-          {% for p in providers %}
-          <option value="{{ p }}" {% if p == provider_selected %}selected{% endif %}>
-            {{ provider_labels[p] }}
-          </option>
-          {% endfor %}
-        </select>
-      </label>
-      <label for="model-select">
-        Modelo
+      <div class="provider-grid" role="radiogroup" aria-label="Provider">
+        {% for p in providers %}
+          {% set has_key = provider_has_key[p] %}
+          {% set is_selected = (p == provider_selected) %}
+          {% set is_current = (p == provider_current) %}
+          <label
+            class="provider-card{% if is_selected %} provider-card--selected{% endif %}{% if not has_key %} provider-card--no-key{% endif %}"
+          >
+            <input
+              type="radio"
+              name="default_provider"
+              value="{{ p }}"
+              class="provider-card__input"
+              {% if is_selected %}checked{% endif %}
+              hx-get="/settings/models"
+              hx-trigger="change"
+              hx-target="#model-select-container"
+              hx-swap="innerHTML"
+              hx-include="this"
+            >
+            <span class="provider-card__name">{{ provider_labels[p] }}</span>
+            <span class="provider-card__status">
+              {% if has_key %}
+                <span class="badge badge-success">✓ key configurada</span>
+              {% else %}
+                <span class="badge badge-error">✗ sin key</span>
+              {% endif %}
+              {% if is_current %}
+                <span class="badge badge-info">activo ahora</span>
+              {% endif %}
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+
+      <label for="model-select" class="settings-model-label">
+        <span>Modelo</span>
         <div id="model-select-container">
           {% include "settings/_model_select.html" %}
         </div>
       </label>
     </fieldset>
 
-    <button type="submit">Guardar</button>
-    <a role="button" class="secondary" href="/settings">Cancelar</a>
+    {# === API keys (colapsadas por default) ============================= #}
+    <fieldset class="settings-section">
+      <legend>API keys</legend>
+      <p class="muted settings-section__hint">
+        SQLite es la única fuente — no hay env vars de credenciales.
+        Dejar el campo vacío al guardar = no tocar la key existente.
+      </p>
+
+      {% for provider in providers %}
+        {% set has_key = provider_has_key[provider] %}
+        {% set is_current = (provider == provider_current) %}
+        <details class="key-details{% if is_current %} key-details--current{% endif %}">
+          <summary class="key-details__summary">
+            <span class="key-details__provider">{{ provider_labels[provider] }}</span>
+            <span class="key-details__status">
+              {% if has_key %}
+                <span class="badge badge-success">✓ configurada</span>
+                <code class="key-details__mask">{{ key_masks[provider] }}</code>
+              {% else %}
+                <span class="badge badge-error">✗ no configurada</span>
+              {% endif %}
+              {% if is_current %}
+                <span class="badge badge-info">activa</span>
+              {% endif %}
+            </span>
+          </summary>
+
+          <div class="key-details__body">
+            {% if key_last_saved[provider] %}
+              <p class="muted key-details__updated">
+                Última actualización: {{ key_last_saved[provider] }} UTC
+              </p>
+            {% endif %}
+
+            <label for="api-key-{{ provider }}">
+              {% if has_key %}Reemplazar key{% else %}Cargar nueva key{% endif %}
+              <div class="key-details__input-row">
+                <input
+                  id="api-key-{{ provider }}"
+                  name="{{ provider }}_api_key"
+                  type="password"
+                  value="{{ key_values[provider] }}"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="{% if provider == 'anthropic' %}sk-ant-...{% elif provider == 'openrouter' %}sk-or-...{% else %}sk-...{% endif %}"
+                >
+                <button
+                  type="button"
+                  class="secondary key-details__toggle"
+                  data-target="api-key-{{ provider }}"
+                  onclick="(function(b){var i=document.getElementById(b.dataset.target);i.type=(i.type==='password'?'text':'password');b.textContent=(i.type==='password'?'Mostrar':'Ocultar');})(this)"
+                >Mostrar</button>
+              </div>
+              <small class="muted">Se valida contra {{ provider_labels[provider] }} al guardar.</small>
+            </label>
+
+            {% if has_key %}
+              <label class="key-details__remove">
+                <input type="checkbox" name="remove_{{ provider }}_key" value="1">
+                Remover la key guardada
+                <small class="muted">No se puede combinar con escribir una nueva en el campo de arriba.</small>
+              </label>
+            {% endif %}
+          </div>
+        </details>
+      {% endfor %}
+    </fieldset>
+
+    <div class="settings-actions">
+      <button type="submit">Guardar</button>
+      <a role="button" class="secondary" href="/settings">Cancelar</a>
+    </div>
   </form>
 </article>

@@ -1,0 +1,344 @@
+{% extends "help/_layout.html" %}
+{% block lede %}
+<p class="help-article__lede">
+  El sistema usa cinco agentes de IA, cada uno especializado en una tarea. Acá encontrás
+  una ficha por cada uno: qué hace, qué información recibe en su prompt, qué produce y
+  cuándo se ejecuta. <strong>Es la referencia que vas a consultar al editar prompts.</strong>
+</p>
+{% endblock %}
+
+{% block article %}
+
+<h2>El equipo, en un vistazo</h2>
+
+<figure class="help-svg">
+  <svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="team-title">
+    <title id="team-title">Cadena de agentes</title>
+    <defs>
+      <marker id="arrow3" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L9,3 z" fill="#161616"/>
+      </marker>
+    </defs>
+    <g font-family="Inter, sans-serif" font-size="12" fill="#161616">
+      <rect x="10" y="60" width="130" height="80" rx="10" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+      <text x="75" y="88" text-anchor="middle" font-weight="600">🧠 Analista</text>
+      <text x="75" y="105" text-anchor="middle" font-size="10">de Contexto</text>
+      <text x="75" y="125" text-anchor="middle" font-size="10">→ brief</text>
+
+      <rect x="160" y="60" width="130" height="80" rx="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+      <text x="225" y="88" text-anchor="middle" font-weight="600">💡 Ideador</text>
+      <text x="225" y="105" text-anchor="middle" font-size="10">≥ 1.5x ideas</text>
+      <text x="225" y="125" text-anchor="middle" font-size="10">→ ideas</text>
+
+      <rect x="310" y="60" width="140" height="80" rx="10" fill="#d1fae5" stroke="#10b981" stroke-width="1.5"/>
+      <text x="380" y="88" text-anchor="middle" font-weight="600">📅 Calendarizador</text>
+      <text x="380" y="105" text-anchor="middle" font-size="10">selecciona y agenda</text>
+      <text x="380" y="125" text-anchor="middle" font-size="10">→ esqueletos</text>
+
+      <rect x="470" y="60" width="140" height="80" rx="10" fill="#fce7f3" stroke="#ec4899" stroke-width="1.5"/>
+      <text x="540" y="88" text-anchor="middle" font-weight="600">✍️ Copywriter</text>
+      <text x="540" y="105" text-anchor="middle" font-size="10">batch coherente</text>
+      <text x="540" y="125" text-anchor="middle" font-size="10">→ copies</text>
+
+      <rect x="630" y="60" width="120" height="80" rx="10" fill="#ede9fe" stroke="#8b5cf6" stroke-width="1.5"/>
+      <text x="690" y="88" text-anchor="middle" font-weight="600">🔄 Retry</text>
+      <text x="690" y="105" text-anchor="middle" font-size="10">solo si</text>
+      <text x="690" y="125" text-anchor="middle" font-size="10">falla validación</text>
+
+      <line x1="142" y1="100" x2="158" y2="100" stroke="#161616" stroke-width="1.2" marker-end="url(#arrow3)"/>
+      <line x1="292" y1="100" x2="308" y2="100" stroke="#161616" stroke-width="1.2" marker-end="url(#arrow3)"/>
+      <line x1="452" y1="100" x2="468" y2="100" stroke="#161616" stroke-width="1.2" marker-end="url(#arrow3)"/>
+      <line x1="612" y1="100" x2="628" y2="100" stroke="#161616" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arrow3)"/>
+    </g>
+  </svg>
+  <figcaption>Cuatro pasan siempre. El quinto (Retry) solo entra si una pieza no pasó las validaciones.</figcaption>
+</figure>
+
+<aside class="help-callout">
+  <strong>Cómo leer cada ficha.</strong> Los <em>inputs</em> son las variables que tenés disponibles cuando
+  editás el prompt — todo lo que esté en esa lista podés referenciarlo. Los <em>outputs</em> son lo que el
+  agente devuelve, que generalmente alimenta al siguiente.
+</aside>
+
+<!-- ========================== AGENTE 1 ========================== -->
+<section id="context-analyst" class="help-agent">
+  <header class="help-agent__header">
+    <span class="help-agent__avatar">🧠</span>
+    <div>
+      <h2>1. Analista de Contexto</h2>
+      <p class="help-agent__tagline">"Lee todo lo que tenemos del cliente y dice cómo debería ser esta quincena".</p>
+    </div>
+    <a href="/prompts" class="help-agent__edit">Editar prompt →</a>
+  </header>
+
+  <h4>Qué hace</h4>
+  <p>
+    Es el primero en la cadena. Recibe toda la información disponible (Brand Vault, OKRs, tendencias, fechas
+    comerciales, foco del operador) y la destila en un <strong>brief estratégico</strong> que después usan
+    los demás agentes. No genera ideas todavía: piensa la dirección.
+  </p>
+
+  <h4>Qué recibe en su prompt</h4>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Variable</th><th>Tipo</th><th>De dónde sale</th><th>Ejemplo</th></tr></thead>
+    <tbody>
+      <tr><td><code>client_slug</code></td><td>Texto</td><td>Cliente</td><td><code>nike</code></td></tr>
+      <tr><td><code>service_plan</code></td><td>Texto (slug)</td><td>Cliente → Plan</td><td><code>premium-2026</code></td></tr>
+      <tr><td><code>pieces_per_month</code></td><td>Número</td><td>Plan</td><td>34</td></tr>
+      <tr><td><code>pieces_per_cycle</code></td><td>Número</td><td>Calculado</td><td>17</td></tr>
+      <tr><td><code>is_first_half_of_month</code></td><td>Sí / No</td><td>Calculado por fecha</td><td>Sí</td></tr>
+      <tr><td><code>okrs</code></td><td>Lista de objetos</td><td>OKRs activos del cliente</td><td>3 OKRs con progreso</td></tr>
+      <tr><td><code>weekly_trends</code></td><td>Lista de objetos</td><td>Input opcional al disparar</td><td>0-N tendencias</td></tr>
+      <tr><td><code>commercial_dates</code></td><td>Lista de objetos</td><td>Input opcional al disparar</td><td>0-N fechas</td></tr>
+      <tr><td><code>cycle_focus</code></td><td>Texto (opcional)</td><td>Input al disparar</td><td>"Lanzamiento Pegasus 41"</td></tr>
+      <tr><td><code>cycle_pillars</code></td><td>Lista de textos (opcional)</td><td>Input al disparar</td><td><code>["lanzamiento", "comunidad"]</code></td></tr>
+      <tr><td><code>brand_voice_summary</code></td><td>Texto</td><td>Brand Vault destilado</td><td>Resumen de voz y tono</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Qué produce</h4>
+  <p>Un <strong>StrategicBrief</strong> con cuatro campos:</p>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Campo</th><th>Qué contiene</th></tr></thead>
+    <tbody>
+      <tr><td><code>summary</code></td><td>3-5 oraciones que resumen cómo debería verse la quincena.</td></tr>
+      <tr><td><code>key_themes</code></td><td>3-8 temas/ángulos para apoyarse este ciclo.</td></tr>
+      <tr><td><code>avoid</code></td><td>Cosas a evitar (puede estar vacío).</td></tr>
+      <tr><td><code>objective_focus</code></td><td>Qué OKR priorizar y por qué.</td></tr>
+    </tbody>
+  </table>
+
+  <details class="help-agent__example">
+    <summary>Ver ejemplo de output</summary>
+<pre><code>{
+  "summary": "Primera quincena del lanzamiento de Pegasus 41. La grilla apoya
+              el lanzamiento sin agotar la audiencia: teasers tempranos,
+              educación sobre tecnología nueva, prueba social al final.",
+  "key_themes": [
+    "anatomía técnica del Pegasus 41",
+    "transición de runners de 5k a 10k",
+    "comunidad de running en BA"
+  ],
+  "avoid": ["comparativas con competidores", "promesas de marcas personales"],
+  "objective_focus": "Awareness de marca: el OKR de seguidores está al 72%
+                     del target trimestral, falta empujar."
+}</code></pre>
+  </details>
+</section>
+
+<!-- ========================== AGENTE 2 ========================== -->
+<section id="ideator" class="help-agent">
+  <header class="help-agent__header">
+    <span class="help-agent__avatar">💡</span>
+    <div>
+      <h2>2. Ideador</h2>
+      <p class="help-agent__tagline">"A partir del brief, propone muchas ideas — más de las que necesitamos."</p>
+    </div>
+    <a href="/prompts" class="help-agent__edit">Editar prompt →</a>
+  </header>
+
+  <h4>Qué hace</h4>
+  <p>
+    Lee el brief estratégico y genera al menos <strong>1.5 veces</strong> la cantidad de piezas del plan.
+    No agenda ni asigna plataformas — solamente piensa ángulos. La sobreproducción permite que el
+    Calendarizador descarte las ideas más débiles.
+  </p>
+
+  <h4>Qué recibe en su prompt</h4>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Variable</th><th>Tipo</th><th>De dónde sale</th></tr></thead>
+    <tbody>
+      <tr><td><code>strategic_brief</code></td><td>Objeto</td><td>Salida del Analista</td></tr>
+      <tr><td><code>pieces_per_cycle</code></td><td>Número</td><td>Plan → quincena</td></tr>
+      <tr><td><code>cycle_pillars</code></td><td>Lista de textos (opcional)</td><td>Input al disparar</td></tr>
+      <tr><td><code>brand_voice_summary</code></td><td>Texto</td><td>Brand Vault</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Qué produce</h4>
+  <p>Una lista de <strong>ContentIdea</strong>. Cada una con:</p>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Campo</th><th>Qué contiene</th></tr></thead>
+    <tbody>
+      <tr><td><code>title</code></td><td>Título corto identificador.</td></tr>
+      <tr><td><code>angle</code></td><td>El gancho narrativo, específico ("tutorial paso a paso de X" — no "contenido educativo").</td></tr>
+      <tr><td><code>rationale</code></td><td>Por qué la idea sirve al brief.</td></tr>
+      <tr><td><code>suggested_pillar</code></td><td>Pilar al que respondería.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ========================== AGENTE 3 ========================== -->
+<section id="calendarizer" class="help-agent">
+  <header class="help-agent__header">
+    <span class="help-agent__avatar">📅</span>
+    <div>
+      <h2>3. Calendarizador</h2>
+      <p class="help-agent__tagline">"Elige las mejores ideas, las distribuye en el calendario y respeta las cantidades del plan al milímetro."</p>
+    </div>
+    <a href="/prompts" class="help-agent__edit">Editar prompt →</a>
+  </header>
+
+  <h4>Qué hace</h4>
+  <p>
+    Recibe la lista de ideas y la matriz quincenal (ya repartida del plan mensual). Su trabajo es elegir
+    qué ideas agendar, en qué fecha, plataforma y formato. Cada combinación tiene que respetar
+    <strong>exactamente</strong> las cantidades del plan.
+  </p>
+
+  <h4>Qué recibe en su prompt</h4>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Variable</th><th>Tipo</th><th>De dónde sale</th></tr></thead>
+    <tbody>
+      <tr><td><code>ideas</code></td><td>Lista de objetos</td><td>Salida del Ideador</td></tr>
+      <tr><td><code>format_mix</code></td><td>Matriz <code>{plataforma: {formato: cantidad}}</code></td><td>Plan → ya quincenalizado</td></tr>
+      <tr><td><code>pieces_per_cycle</code></td><td>Número</td><td>Suma del format_mix</td></tr>
+      <tr><td><code>cycle_start</code> · <code>cycle_end</code></td><td>Fechas</td><td>Calculado al disparar</td></tr>
+      <tr><td><code>is_first_half_of_month</code></td><td>Sí / No</td><td>Calculado</td></tr>
+      <tr><td><code>commercial_dates</code></td><td>Lista de objetos</td><td>Input opcional</td></tr>
+      <tr><td><code>cycle_pillars</code></td><td>Lista de textos (opcional)</td><td>Input al disparar</td></tr>
+      <tr><td><code>okrs</code> · <code>key_themes</code></td><td>Lista / lista</td><td>Cliente / brief</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Qué produce</h4>
+  <p>Una lista de <strong>esqueletos de pieza</strong> (sin copy todavía):</p>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Campo</th><th>Qué contiene</th></tr></thead>
+    <tbody>
+      <tr><td><code>date</code></td><td>Fecha dentro del rango del ciclo.</td></tr>
+      <tr><td><code>platform</code></td><td>Plataforma asignada.</td></tr>
+      <tr><td><code>format</code></td><td>Formato.</td></tr>
+      <tr><td><code>pillar</code></td><td>Pilar (de <code>cycle_pillars</code> si vino, si no del Brand Vault o de la idea).</td></tr>
+      <tr><td><code>theme</code></td><td>Una línea con el ángulo de la idea.</td></tr>
+      <tr><td>copy / hashtags / cta / design_notes</td><td>Vacíos. Los completa el siguiente agente.</td></tr>
+    </tbody>
+  </table>
+
+  <aside class="help-tip">
+    <strong>Reglas duras del Calendarizador.</strong> El plan se respeta exacto: ni una pieza más, ni una menos.
+    Una violación de esa regla cuenta como ruptura del contrato.
+  </aside>
+</section>
+
+<!-- ========================== AGENTE 4 ========================== -->
+<section id="copy-batch" class="help-agent">
+  <header class="help-agent__header">
+    <span class="help-agent__avatar">✍️</span>
+    <div>
+      <h2>4. Copywriter (modo batch)</h2>
+      <p class="help-agent__tagline">"Escribe el copy de toda la quincena en una sola pasada — para que sea una historia coherente, no posts sueltos."</p>
+    </div>
+    <a href="/prompts" class="help-agent__edit">Editar prompt →</a>
+  </header>
+
+  <h4>Qué hace</h4>
+  <p>
+    Recibe los esqueletos de TODAS las piezas a la vez y genera todos los copies en un solo prompt.
+    Esto es deliberado: permite que las piezas se referencien entre sí, no repitan hooks, y construyan
+    una progresión narrativa a lo largo de la quincena.
+  </p>
+
+  <aside class="help-callout">
+    <strong>¿Por qué batch?</strong> Si cada pieza se generara aislada, el resultado se siente como 17
+    posts inconexos. En batch, el copywriter puede pensar "la pieza 3 retoma lo que abrió la 1, la pieza
+    7 cierra el arco". Esa coherencia es la diferencia entre una grilla profesional y una compilación.
+  </aside>
+
+  <h4>Qué recibe en su prompt</h4>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Variable</th><th>Tipo</th><th>De dónde sale</th></tr></thead>
+    <tbody>
+      <tr><td><code>client_slug</code></td><td>Texto</td><td>Cliente</td></tr>
+      <tr><td><code>brand_voice_summary</code></td><td>Texto</td><td>Brand Vault</td></tr>
+      <tr><td><code>cycle_pillars</code></td><td>Lista (opcional)</td><td>Input al disparar</td></tr>
+      <tr><td><code>strategic_brief</code></td><td>Objeto</td><td>Analista de Contexto</td></tr>
+      <tr><td><code>skeletons</code></td><td>Lista de esqueletos con <code>skeleton_id</code> + planning fields</td><td>Calendarizador</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">
+    Además, el agente tiene acceso a la herramienta <code>get_brand_vault_context</code> para
+    consultar el Brand Vault completo si necesita más detalle (ej. lista de hashtags permitidos).
+  </p>
+
+  <h4>Qué produce</h4>
+  <p>Para cada esqueleto, devuelve un <strong>CopyContent</strong>:</p>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Campo</th><th>Qué contiene</th></tr></thead>
+    <tbody>
+      <tr><td><code>skeleton_id</code></td><td>Mapea al esqueleto original (índice).</td></tr>
+      <tr><td><code>copy</code></td><td>Texto principal del post, dentro del límite de la plataforma.</td></tr>
+      <tr><td><code>cta</code></td><td>Call to action (puede ser vacío).</td></tr>
+      <tr><td><code>hashtags</code></td><td>Lista, solo de la lista permitida del Brand Vault.</td></tr>
+      <tr><td><code>design_notes</code></td><td>Nota corta para diseño/realización.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Las reglas duras que se validan después</h4>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Plataforma</th><th>Máx caracteres</th><th>Máx hashtags</th></tr></thead>
+    <tbody>
+      <tr><td>Instagram</td><td>2200</td><td>30</td></tr>
+      <tr><td>TikTok</td><td>2200</td><td>8</td></tr>
+      <tr><td>LinkedIn</td><td>3000</td><td>5</td></tr>
+      <tr><td>X (Twitter)</td><td>280</td><td>3</td></tr>
+      <tr><td>YouTube</td><td>5000</td><td>15</td></tr>
+      <tr><td>Facebook</td><td>(largo libre)</td><td>—</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ========================== AGENTE 5 ========================== -->
+<section id="copy-retry" class="help-agent">
+  <header class="help-agent__header">
+    <span class="help-agent__avatar">🔄</span>
+    <div>
+      <h2>5. Copywriter (modo retry)</h2>
+      <p class="help-agent__tagline">"Si una pieza falló las validaciones, la corrige individualmente sin romper la coherencia con sus hermanas."</p>
+    </div>
+    <a href="/prompts" class="help-agent__edit">Editar prompt →</a>
+  </header>
+
+  <h4>Qué hace</h4>
+  <p>
+    Solo se ejecuta si el modo batch produjo alguna pieza con violaciones (texto demasiado largo,
+    hashtag prohibido, palabra vetada). Recibe la pieza fallida + las violaciones específicas + el resto
+    de las piezas ya aprobadas como contexto, y devuelve la pieza corregida.
+  </p>
+
+  <h4>Qué recibe en su prompt</h4>
+  <table class="help-table help-table--compact">
+    <thead><tr><th>Variable</th><th>Tipo</th><th>De dónde sale</th></tr></thead>
+    <tbody>
+      <tr><td><code>piece</code></td><td>Esqueleto + copy fallido</td><td>Output del batch que no pasó validación</td></tr>
+      <tr><td><code>feedback_from_validators</code></td><td>Lista de violaciones puntuales</td><td>Validadores</td></tr>
+      <tr><td><code>siblings</code></td><td>Otras piezas del ciclo, ya aprobadas</td><td>Para mantener coherencia</td></tr>
+      <tr><td><code>client_slug</code> · <code>brand_voice_summary</code></td><td>Texto / texto</td><td>Cliente / Brand Vault</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Cuándo se rinde</h4>
+  <p>
+    El sistema reintenta hasta <strong>2 veces</strong> por pieza. Si después de eso la pieza sigue
+    violando reglas, se marca como <span class="badge badge-warning">requiere_revision_manual</span>
+    y se te pide que la edites o la apruebes con override.
+  </p>
+</section>
+
+<h2>Variables que están en TODOS los prompts</h2>
+<p>Estas variables podés referenciarlas siempre, en cualquier prompt:</p>
+<table class="help-table">
+  <thead><tr><th>Variable</th><th>Qué es</th></tr></thead>
+  <tbody>
+    <tr><td><code>client_slug</code></td><td>Identificador del cliente.</td></tr>
+    <tr><td><code>brand_voice_summary</code></td><td>Voz y tono destilados del Brand Vault.</td></tr>
+  </tbody>
+</table>
+
+<h2>¿Listo para editar prompts?</h2>
+<p>
+  Si vas a tocar el prompt de algún agente, leé primero el artículo
+  <a href="/help/editar-prompts">"Editar prompts sin romper nada"</a>. Hay un par de reglas para no romper
+  el contrato con el resto de la cadena.
+</p>
+{% endblock %}
