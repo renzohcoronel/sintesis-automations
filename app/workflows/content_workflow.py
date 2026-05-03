@@ -192,5 +192,8 @@ def build_content_workflow() -> Workflow:
             Step(name="finalize", executor=_exec(finalize)),
         ],
         store_executor_outputs=True,
+        # Solo eventos a nivel Step/Workflow para el chat live; sin esto Agno
+        # bubblea tokens de cada LLM (miles por agente) y satura el bus SSE.
+        stream_executor_events=False,
         telemetry=False,
     )

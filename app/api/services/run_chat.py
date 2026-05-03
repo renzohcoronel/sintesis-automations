@@ -75,6 +75,28 @@ SYSTEM_LABELS: dict[str, str] = {
 }
 
 
+def personas_for_client() -> dict[str, dict[str, str]]:
+    """Mapeo step_name → persona para el JS del chat live (SSE)."""
+    return {
+        key: {
+            "emoji": p.emoji,
+            "label": p.label,
+            "color": p.color,
+            "role": p.role,
+        }
+        for key, p in AGENT_PERSONAS.items()
+    }
+
+
+def system_persona_for_client() -> dict[str, str]:
+    return {
+        "emoji": SYSTEM_PERSONA.emoji,
+        "label": SYSTEM_PERSONA.label,
+        "color": SYSTEM_PERSONA.color,
+        "role": SYSTEM_PERSONA.role,
+    }
+
+
 @dataclass
 class ChatMessage:
     """Un mensaje del chat: agente o sistema."""

@@ -6,7 +6,6 @@ La app expone:
 - /api/triggers/generate-cycle/{slug}
 - UI administrativa custom en /, /clients/{slug}, /service-plans/*, /pieces/{id},
   /runs/{id}/timeline
-y arranca el scheduler con el job quincenal de generación de grilla.
 
 El servidor se bindea SIEMPRE a 127.0.0.1 cuando se invoca como `python -m app.main`.
 Para exponerlo en otra interfaz, setear `ALLOW_NON_LOOPBACK=1` (escape hatch documentado;
@@ -38,7 +37,6 @@ from app.api.routes.ui import triggers as ui_triggers
 from app.config import settings
 from app.core.logging import get_logger, setup_logging
 from app.core.prompts import seed_prompts_if_empty
-from app.jobs.scheduler import setup_scheduler, shutdown_scheduler
 from app.knowledge.brand_vault_loader import seed_brand_vaults_if_empty
 
 setup_logging(settings.LOG_LEVEL)
@@ -75,11 +73,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if seeded_vaults:
             logger.info("brand_vaults_seeded_from_disk", count=seeded_vaults)
 
-    setup_scheduler()
-    try:
-        yield
-    finally:
-        shutdown_scheduler()
+    yield
 
 
 app = FastAPI(

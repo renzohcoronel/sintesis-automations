@@ -13,13 +13,12 @@ from app.core.constants import MODEL_CATALOG, PROVIDER_LABELS
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
 from app.db.repositories import client_repo
-from app.jobs.scheduler import inspect_biweekly_health
 
 router = APIRouter()
 
 
 def _build_system_status(db: Session) -> dict[str, dict[str, str]]:
-    """Arma los 3 indicadores del panel de Estado.
+    """Arma los indicadores del panel de Estado.
 
     Resuelve el snapshot real (SQLite source-of-truth, sin env fallback) vía
     `resolve_runtime_settings`, igual que la UI /settings — el dashboard
@@ -54,15 +53,9 @@ def _build_system_status(db: Session) -> dict[str, dict[str, str]]:
     )
     model_status = {"status": "ok", "detail": model_detail}
 
-    health = inspect_biweekly_health()
-    scheduler_status = {
-        "status": str(health["status"]),
-        "detail": str(health["detail"]),
-    }
     return {
         "key_status": key_status,
         "model_status": model_status,
-        "scheduler_status": scheduler_status,
     }
 
 

@@ -1,0 +1,37 @@
+{# Resultado del POST /triggers/generate-all (HTMX swap).
+
+Espera:
+  - dispatched : list[{slug, name, run_id}]
+  - skipped    : list[{slug, name}]
+#}
+<article class="generate-all-result">
+  {% if dispatched %}
+  <p>
+    <strong>{{ dispatched | length }}</strong>
+    run{{ "s" if dispatched | length != 1 else "" }} disparado{{ "s" if dispatched | length != 1 else "" }}.
+  </p>
+  <ul>
+    {% for r in dispatched %}
+    <li>
+      <a href="/clients/{{ r.slug }}">{{ r.name }}</a>
+      — run <code>#{{ r.run_id }}</code>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if skipped %}
+  <p class="muted">
+    {{ skipped | length }} cliente{{ "s" if skipped | length != 1 else "" }} salteado{{ "s" if skipped | length != 1 else "" }} (run en curso ≤30 min):
+  </p>
+  <ul class="muted">
+    {% for r in skipped %}
+    <li><a href="/clients/{{ r.slug }}">{{ r.name }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if not dispatched and not skipped %}
+  <p class="muted">No hay clientes activos para generar.</p>
+  {% endif %}
+</article>

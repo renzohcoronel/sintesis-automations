@@ -23,6 +23,16 @@
   </p>
 </hgroup>
 
+{% if run.status == 'failed' and run.error_message %}
+<article class="run-failure-card">
+  <header><strong>Este run falló.</strong></header>
+  <p>{{ run.error_message }}</p>
+  <p class="muted"><small>
+    Mirá el chat más abajo para ver la respuesta cruda del agente que no parseó.
+  </small></p>
+</article>
+{% endif %}
+
 {# Minimapa: avatares de los agentes que participaron, en el orden en que aparecieron. #}
 {% set agent_msgs = timeline.messages | selectattr("persona.role", "equalto", "agent") | list %}
 {% if agent_msgs %}
@@ -40,33 +50,129 @@
 </div>
 {% endif %}
 
-{% if not timeline.has_data %}
+{# El thread se renderiza siempre que el run esté corriendo (aunque esté vacío),
+   para que el SSE tenga dónde appendear. Si está terminado y no hay datos,
+   mostramos el placeholder. #}
+{% if run.status == 'running' or timeline.messages %}
+<section id="chat-thread" class="chat-thread" aria-label="Conversación del workflow run">
+  {% for msg in timeline.messages %}
+    {% include "runs/_chat_message.html" %}
+  {% endfor %}
+  {% if run.status == 'running' and not timeline.messages %}
+  <p class="muted" data-placeholder="empty">
+    Esperando el primer evento del workflow…
+  </p>
+  {% endif %}
+</section>
+{% elif not timeline.has_data %}
 <article>
   <p>Todavía no hay datos del workflow para este run.</p>
-  <p class="muted">
-    El detalle se persiste cuando Agno cierra la sesión. Si el run está
-    <code>running</code>, esperá unos segundos y refrescá.
-  </p>
+  <p class="muted">El detalle se persiste cuando Agno cierra la sesión.</p>
 </article>
-{% elif timeline.messages | length == 0 %}
+{% else %}
 <article>
   <p>El run existe pero no contiene steps. ¿Falló muy temprano?</p>
   {% if run.error_message %}
   <p class="error">{{ run.error_message }}</p>
   {% endif %}
 </article>
-{% else %}
-<section class="chat-thread" aria-label="Conversación del workflow run">
-  {% for msg in timeline.messages %}
-    {% include "runs/_chat_message.html" %}
-  {% endfor %}
-</section>
 {% endif %}
 
-{% if run.error_message %}
-<details class="chat-error-detail">
-  <summary>Error del run (raw)</summary>
-  <pre>{{ run.error_message }}</pre>
-</details>
+{% if run.status == 'running' %}
+<script>
+(function () {
+  const PERSONAS = {{ personas_json | safe }};
+  const SYSTEM = {{ system_persona_json | safe }};
+  const SYSTEM_LABELS = {{ system_labels_json | safe }};
+  const thread = document.getElementById('chat-thread');
+  if (!thread) return;
+  const inFlight = new Map();  // step_id → <article>
+
+  const escapeHtml = (s) => String(s).replace(/[&<>"']/g,
+    (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function personaFor(stepName) {
+    return PERSONAS[stepName] || SYSTEM;
+  }
+
+  function bubble(persona, stepName, body, errorClass) {
+    const cls = `chat-msg chat-msg--${persona.role} chat-msg--${persona.color}${errorClass ? ' chat-msg--error' : ''}`;
+    return `
+      <article class="${cls}">
+        <div class="chat-msg__avatar" aria-hidden="true">${persona.emoji}</div>
+        <div class="chat-msg__body">
+          <header class="chat-msg__header">
+            <strong class="chat-msg__author">${escapeHtml(persona.label)}</strong>
+            <small class="chat-msg__step muted">· ${escapeHtml(stepName)}</small>
+          </header>
+          ${body}
+        </div>
+      </article>`.trim();
+  }
+
+  function renderTyping(stepName) {
+    const persona = personaFor(stepName);
+    const body = persona.role === 'system'
+      ? `<p class="chat-msg__sysline">${escapeHtml(SYSTEM_LABELS[stepName] || stepName)}</p>`
+      : `<p class="chat-msg__content"><em>escribiendo…</em> <span aria-busy="true"></span></p>`;
+    return bubble(persona, stepName, body, false);
+  }
+
+  function renderCompleted(stepName, content, isError) {
+    const persona = personaFor(stepName);
+    let body;
+    if (persona.role === 'system') {
+      body = `<p class="chat-msg__sysline">${escapeHtml(SYSTEM_LABELS[stepName] || stepName)}</p>`;
+    } else {
+      let text = content == null ? '' : (typeof content === 'string' ? content : JSON.stringify(content));
+      if (text.length > 240) text = text.slice(0, 240) + '…';
+      body = `<p class="chat-msg__content">${escapeHtml(text)}</p>`;
+    }
+    return bubble(persona, stepName, body, isError);
+  }
+
+  function appendOrReplace(stepId, html) {
+    const placeholder = thread.querySelector('[data-placeholder="empty"]');
+    if (placeholder) placeholder.remove();
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    const node = tmp.firstElementChild;
+    const existing = stepId ? inFlight.get(stepId) : null;
+    if (existing) existing.replaceWith(node);
+    else thread.appendChild(node);
+    if (stepId) inFlight.set(stepId, node);
+    node.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    return node;
+  }
+
+  const es = new EventSource('/runs/{{ run.id }}/events');
+
+  es.addEventListener('StepStarted', (e) => {
+    const d = JSON.parse(e.data);
+    appendOrReplace(d.step_id, renderTyping(d.step_name || ''));
+  });
+
+  es.addEventListener('StepCompleted', (e) => {
+    const d = JSON.parse(e.data);
+    appendOrReplace(d.step_id, renderCompleted(d.step_name || '', d.content, false));
+    if (d.step_id) inFlight.delete(d.step_id);
+  });
+
+  es.addEventListener('StepError', (e) => {
+    const d = JSON.parse(e.data);
+    appendOrReplace(d.step_id, renderCompleted(d.step_name || '', d.error || '(error)', true));
+    if (d.step_id) inFlight.delete(d.step_id);
+  });
+
+  function finish() {
+    es.close();
+    setTimeout(() => location.reload(), 1200);
+  }
+  es.addEventListener('WorkflowCompleted', finish);
+  es.addEventListener('WorkflowError', finish);
+  es.addEventListener('close', finish);
+})();
+</script>
 {% endif %}
+
 {% endblock %}

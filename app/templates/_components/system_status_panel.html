@@ -1,11 +1,10 @@
 {# Panel de Estado del sistema (local-only, sin Notion ni /health/detailed).
 
-Espera 3 dicts en el contexto, cada uno con `status` ('ok'|'warning'|'unknown')
+Espera 2 dicts en el contexto, cada uno con `status` ('ok'|'warning'|'unknown')
 y `detail` (str). El handler arma el dict — el template solo renderiza.
 
   - key_status        : api_key del provider activo (resuelta de SQLite)
   - model_status      : provider + modelo resuelto (catalog.display_name si existe)
-  - scheduler_status  : APScheduler corriendo + job programado
 #}
 <aside class="system-status-panel" aria-label="Estado del sistema">
   <div class="system-status-indicator">
@@ -17,10 +16,5 @@ y `detail` (str). El handler arma el dict — el template solo renderiza.
     <span class="system-status-indicator-label">Modelo activo</span>
     {% with kind='system', status=model_status.status %}{% include "_components/status_badge.html" %}{% endwith %}
     <span class="system-status-indicator-detail" title="{{ model_status.detail }}">{{ model_status.detail }}</span>
-  </div>
-  <div class="system-status-indicator">
-    <span class="system-status-indicator-label">Scheduler</span>
-    {% with kind='system', status=scheduler_status.status %}{% include "_components/status_badge.html" %}{% endwith %}
-    <span class="system-status-indicator-detail" title="{{ scheduler_status.detail }}">{{ scheduler_status.detail }}</span>
   </div>
 </aside>

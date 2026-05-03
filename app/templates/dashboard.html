@@ -14,6 +14,20 @@
 
 {% include "_components/system_status_panel.html" %}
 
+<section class="generate-all-section">
+  <form
+    hx-post="/triggers/generate-all"
+    hx-target="#generate-all-result"
+    hx-swap="innerHTML"
+    hx-disabled-elt="this button"
+    hx-indicator="#generate-all-indicator"
+  >
+    <button type="submit">Generar grilla a todos los clientes activos</button>
+    <span id="generate-all-indicator" class="htmx-indicator muted">Disparando…</span>
+  </form>
+  <div id="generate-all-result"></div>
+</section>
+
 {% if rows %}
 <table>
   <thead>

@@ -15,7 +15,7 @@
 - [[components/api]] — `app/api` — FastAPI routes + lifespan: `/health`, `/api/clients/*`, `/api/triggers/generate-cycle/{slug}` — `inferred`
 - [[components/core]] — `app/core` (+ `app/config.py`) — settings, constants, types, exceptions, structlog, prompt loader — `inferred`
 - [[components/db]] — `app/db` — SQLAlchemy 2.0 models (`clients`, `service_plans`, `okrs`, `content_cycles`, `agent_runs`, `brand_vaults`, …) + sync repositories — `inferred`
-- [[components/jobs]] — `app/jobs` — APScheduler bootstrap + the single `biweekly_cycle_generation` cron — `inferred`
+- [[components/jobs]] — `app/jobs` — **abandoned** — scheduler removido; la generación se dispara 100% manualmente — `verified`
 - [[components/knowledge]] — `app/knowledge` — Brand Vault parser + LanceDB index + retriever + hashed BoW embeddings — `inferred`
 - [[components/prompts]] — `prompts/content` — LLM instructions as markdown data, loaded by `load_prompt` — `inferred`
 - [[components/schemas]] — `app/schemas` — Pydantic v2 DTOs: `Client*`, `OKR*`, `ContentPiece`, `CycleOutput`, `ValidationResult` — `inferred`

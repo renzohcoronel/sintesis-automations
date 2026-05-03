@@ -51,11 +51,13 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1
 
 La UI se sirve desde el mismo proceso `uvicorn`: Jinja2 + HTMX + Pico.css vendoreado en `app/static/vendor/`. **Sin auth, sin RBAC, sin CSRF**: la única defensa es el bind a `127.0.0.1` (forzado en `app/main.py:__main__`). El escape hatch es `ALLOW_NON_LOOPBACK=1`. Auth single-user llega en Fase 2.
 
-## Cron schedules
+## Disparo de la generación de grilla
 
-| Job | Cuándo | Qué hace |
-|---|---|---|
-| `biweekly_cycle_generation` | Día 1 y 16, 07:00 | Genera grilla quincenal en Notion |
+No hay scheduler. La generación se dispara manualmente desde la UI:
+
+- Botón **"Generar grilla a todos los clientes activos"** en el dashboard (`/`) — itera todos los clientes activos y dispara un run por cada uno (saltea los que tengan run en curso ≤30 min).
+- Trigger per-cliente desde `/clients/{slug}` (con weekly_trends, commercial_dates, cycle_focus, cycle_pillars opcionales).
+- API: `POST /api/triggers/generate-cycle/{slug}`.
 
 ## Cómo agregar un cliente nuevo
 

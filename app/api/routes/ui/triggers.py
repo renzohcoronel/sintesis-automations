@@ -210,6 +210,56 @@ def trigger_generate_ui(
     )
 
 
+@router.post("/triggers/generate-all", response_class=HTMLResponse)
+def trigger_generate_all_ui(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Dispara la generación de grilla para TODOS los clientes activos.
+
+    Reemplaza al cron `biweekly_cycle_generation` removido — la operación
+    ahora la dispara el operador con el botón del dashboard. Por cada
+    cliente activo crea su propio `AgentRun` y lo encola como BackgroundTask
+    independiente. Si un cliente ya tiene un run en curso (≤30 min), se
+    saltea — no se cancela ni reemplaza.
+    """
+    dispatched: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+
+    for client in client_repo.list_active(db):
+        if _has_active_run(db, client.id):
+            skipped.append({"slug": client.slug, "name": client.name})
+            continue
+        run = create_agent_run_for_strategy(
+            db,
+            client_id=client.id,
+            client_slug=client.slug,
+            weekly_trends=None,
+        )
+        background_tasks.add_task(
+            _run_workflow_in_background,
+            run_id=run.id,
+            client_id=client.id,
+            weekly_trends=[],
+            commercial_dates=[],
+            cycle_focus="",
+            cycle_pillars=[],
+        )
+        dispatched.append({"slug": client.slug, "name": client.name, "run_id": run.id})
+        logger.info(
+            "ui_trigger_all_dispatched",
+            agent_run_id=run.id,
+            client_slug=client.slug,
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="_components/generate_all_result.html",
+        context={"dispatched": dispatched, "skipped": skipped},
+    )
+
+
 @router.get("/api/runs/{run_id}/status", response_class=HTMLResponse)
 def run_status(
     run_id: int,

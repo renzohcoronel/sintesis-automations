@@ -340,3 +340,14 @@
 }
 .chat-error-detail summary { cursor: pointer; color: #991b1b; font-weight: 600; }
 .chat-error-detail pre { margin-top: 0.5rem; white-space: pre-wrap; word-wrap: break-word; }
+
+/* Card de failure prominente arriba del chat. Estilo "alert" sin esconderlo. */
+.run-failure-card {
+  background: #fef2f2;
+  border-left: 4px solid #ef4444;
+  padding: 0.85rem 1rem;
+  margin: 0.75rem 0 1rem;
+  border-radius: 8px;
+}
+.run-failure-card header { color: #991b1b; margin-bottom: 0.35rem; }
+.run-failure-card p { margin: 0.25rem 0; word-wrap: break-word; }

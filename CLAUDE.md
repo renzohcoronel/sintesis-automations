@@ -129,15 +129,15 @@ Prompts live in `prompts/content/*.md` (4 files: `context_analyst.md`, `ideator.
 
 `seed_prompts_if_empty()` corre al lifespan en modo **aditivo**: importa de disco solo los `.md` que aún no estén en la tabla `prompts`. Esto permite agregar un agente nuevo + su prompt y que aparezca solo en el próximo arranque, sin tocar código de seed.
 
-### Scheduling
+### Disparo de la generación
 
-`APScheduler` is started in `app/main.py`'s `lifespan`. One job:
+No hay scheduler. La generación se dispara manualmente:
 
-| Job | Cadence |
-|---|---|
-| `biweekly_cycle_generation` | days 1 & 16, 07:00 |
+- `POST /triggers/generate-all` (botón **"Generar grilla a todos los clientes activos"** en el dashboard `/`): itera clientes activos y dispara un `AgentRun` + BackgroundTask por cada uno. Saltea los que ya tengan un run con `status='running'` y `started_at > NOW() - 30min`.
+- `POST /clients/{slug}/generate` (form per-cliente con weekly_trends / commercial_dates / cycle_focus / cycle_pillars opcionales).
+- `POST /api/triggers/generate-cycle/{slug}` (API, mismo flujo).
 
-It iterates active clients and invoca el Workflow Agno por cliente vía `run_workflow_for_run` (`app/api/services/strategy_runner.py`). Manual trigger: `POST /api/triggers/generate-cycle/{slug}`.
+Todos los caminos van por `create_agent_run_for_strategy` + `run_workflow_for_run` (`app/api/services/strategy_runner.py`).
 
 ### Auditing
 
@@ -166,7 +166,7 @@ What you can rely on existing in the code right now:
 - **`ServicePlan` como contrato comercial**: `service_plans.format_mix` (matriz `{platform: {format: count}}`) define exactamente la grilla esperada por ciclo. CRUD desde `/service-plans`.
 - **Per-client Brand Vault**: parsed from `brand_vaults/{slug}.md` and indexed into LanceDB. Retrieval available to Copy Generator via the `get_brand_vault_context` tool.
 - **Notion service** with rate-limited client (`app/services/notion/client.py`) and typed helpers for Clients DB, Content Grid DB, Trends DB, Commercial Dates DB (`app/services/notion/databases.py`).
-- **Single biweekly cron** (`biweekly_cycle_generation`, days 1 & 16 at 07:00) plus a matching manual trigger endpoint, both routed through the shared `create_agent_run_for_strategy` helper.
+- **Trigger manual** desde `POST /triggers/generate-all` (botón en dashboard, dispara todos los clientes activos), `POST /clients/{slug}/generate` (form per-cliente con HTMX polling) y `POST /api/triggers/generate-cycle/{slug}` (API). Todos van por el helper `create_agent_run_for_strategy` + `run_workflow_for_run`.
 - **HITL UI** (Fase 1) at `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/pieces/{id}` (incl. POST handlers for `approve-override` + `edit`), `/runs/{id}/timeline`, plus a manual trigger with HTMX polling (`POST /clients/{slug}/generate` + `GET /api/runs/{run_id}/status?slug=...`). UI de planes en `/service-plans`.
 - **`/health/detailed`** that reports Notion + DB integration status without failing the request.
 
@@ -209,8 +209,8 @@ Use this as the source of truth when in doubt — the older `docs/01-` through `
 - **External services in `app/services/`:** only `notion/`. No Meta, Google Ads, GA4, or Slack clients exist in the codebase.
 - **Notifications:** no human channel. `structlog` events to stdout, `agent_runs` rows, y las tablas Agno (`agno_sessions`) son el registro de ejecución.
 - **Prompts:** four files under `prompts/content/` (`context_analyst.md`, `ideator.md`, `calendarizer.md`, `copy_generator.md`). No `prompts/reporting/`.
-- **Routes:** `/health`, `/health/detailed`, `/api/clients/*`, `/api/triggers/generate-cycle/{slug}`, plus the UI: `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/clients/{slug}/runs`, `/pieces/{id}` (+ `POST /pieces/{id}/approve-override` and `/edit`), `POST /clients/{slug}/generate`, `GET /api/runs/{run_id}/status`, `/service-plans` (lista + CRUD). Removida `/runs/{id}/timeline` (el detalle del step tree vive ahora en las tablas Agno; la próxima iteración de UI lo expone desde ahí).
-- **Cron:** one job (`biweekly_cycle_generation`). No daily/hourly/weekly/monthly jobs.
+- **Routes:** `/health`, `/health/detailed`, `/api/clients/*`, `/api/triggers/generate-cycle/{slug}`, plus the UI: `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/clients/{slug}/runs`, `/pieces/{id}` (+ `POST /pieces/{id}/approve-override` and `/edit`), `POST /clients/{slug}/generate`, `POST /triggers/generate-all`, `GET /api/runs/{run_id}/status`, `/service-plans` (lista + CRUD). Removida `/runs/{id}/timeline` (el detalle del step tree vive ahora en las tablas Agno; la próxima iteración de UI lo expone desde ahí).
+- **No scheduler.** APScheduler fue removido — la generación es 100% disparo manual (botón en dashboard o trigger per-cliente). No hay jobs cron de ningún tipo.
 - **No `tests/` directory and no `pytest` deps.** Verification is mypy + ruff + curl + logs.
 - **No `reports/` directory.** Monthly report generation is roadmap, not implementation.
 - **Bind 127.0.0.1 hardcoded** in `app/main.py:__main__`. Escape hatch: `ALLOW_NON_LOOPBACK=1`.

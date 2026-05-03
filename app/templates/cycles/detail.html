@@ -86,11 +86,26 @@
     </tbody>
   </table>
   {% else %}
-  <article>
-    <p>Run sin piezas (posible crash mid-run).</p>
-    {% if recent_runs %}
-    <p>Último run: #{{ recent_runs[0].id }} · status {{ recent_runs[0].status }}.</p>
+  <article class="error">
+    <header><strong>Run sin piezas.</strong></header>
+    {% if cycle_run and cycle_run.status == 'failed' and cycle_run.error_message %}
+    <p>El run terminó con error:</p>
+    <pre style="white-space: pre-wrap; word-break: break-word;">{{ cycle_run.error_message }}</pre>
+    {% elif cycle_run %}
+    <p>
+      Run <a href="/clients/{{ current_client.slug }}/runs">#{{ cycle_run.id }}</a> ·
+      status <strong>{{ cycle_run.status }}</strong>.
+      {% if cycle_run.error_message %}<br><small>{{ cycle_run.error_message }}</small>{% endif %}
+    </p>
+    {% else %}
+    <p>No hay run asociado al cycle. Posible crash temprano.</p>
     {% endif %}
+    <p class="muted">
+      Causas típicas: rate limit del provider LLM, API key faltante o inválida,
+      modelo upstream caído. Revisá <a href="/settings">/settings</a> y los logs del
+      server. Podés volver a disparar la generación desde
+      <a href="/clients/{{ current_client.slug }}">/clients/{{ current_client.slug }}</a>.
+    </p>
   </article>
   {% endif %}
 </section>

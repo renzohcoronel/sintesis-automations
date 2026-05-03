@@ -1,1 +1,1 @@
-"""Helpers compartidos por handlers API + cron."""
+"""Helpers compartidos por handlers API."""

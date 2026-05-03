@@ -1,4 +1,4 @@
-"""Helper compartido entre cron + triggers HTTP/UI:
+"""Helper compartido por los triggers HTTP/UI:
 
 - Crea el `agent_run` row sincrónicamente (la UI lo necesita para el primer poll).
 - Invoca el Workflow Agno en background y mapea su `WorkflowRunOutput` al row.
@@ -10,10 +10,11 @@ import hashlib
 import json
 import uuid
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.orm import Session
 
+from app.api.services.run_event_bus import bus
 from app.core.logging import get_logger
 from app.db.models.agent_run import AgentRun
 from app.db.repositories import agent_run_repo
@@ -69,9 +70,9 @@ async def run_workflow_for_run(
 ) -> None:
     """Invoca el Workflow Agno y persiste el resultado en el `agent_run` row.
 
-    Pensado para ser llamado desde un BackgroundTask o desde el cron — abre
-    su propia `SessionLocal()` para los updates al row, independiente de la
-    sesión que creó el row.
+    Pensado para ser llamado desde un BackgroundTask — abre su propia
+    `SessionLocal()` para los updates al row, independiente de la sesión
+    que creó el row.
 
     Cualquier excepción (build-time o runtime) marca el `agent_run` como
     failed antes de re-raisear. `build_content_workflow` puede levantar
@@ -95,7 +96,52 @@ async def run_workflow_for_run(
             agent_run_repo.set_agno_session_id(db_meta, agent_run_id, session_id)
         finally:
             db_meta.close()
-        result = await workflow.arun(input=workflow_input, session_id=session_id)
+        # stream=True nos da el AsyncIterator de eventos tipados (StepStarted,
+        # StepCompleted, etc.) en tiempo real. Los publicamos al bus para el
+        # endpoint SSE; el último WorkflowCompleted trae el WorkflowRunOutput
+        # completo con metrics, equivalente al return del modo no-stream.
+        #
+        # También coleccionamos errores LLM (RunError per-agente, StepError,
+        # WorkflowError) — Agno los swallowea internamente cuando un agente
+        # falla por rate limit / auth, así que sin esto el run aparece como
+        # success aunque haya generado 0 piezas. Los usamos abajo para decidir
+        # success vs failed.
+        result: Any = None
+        workflow_error: str | None = None
+        agent_errors: list[dict[str, str]] = []
+        empty_agent_outputs: list[str] = []
+        event_count = 0
+        last_event_kind: str | None = None
+        try:
+            async for event in workflow.arun(
+                input=workflow_input,
+                session_id=session_id,
+                stream=True,
+                stream_events=True,
+            ):
+                event_count += 1
+                event_kind = getattr(event, "event", None)
+                last_event_kind = event_kind
+                bus.publish(agent_run_id, _serialize_event(event))
+                if event_kind == "WorkflowCompleted":
+                    result = getattr(event, "run_output", None) or event
+                elif event_kind == "WorkflowError":
+                    workflow_error = str(getattr(event, "error", "") or "WorkflowError")
+                elif event_kind in ("RunError", "StepError"):
+                    agent_errors.append(_summarize_error_event(event))
+                elif event_kind == "StepCompleted":
+                    name = _agent_step_with_empty_output(event)
+                    if name is not None:
+                        empty_agent_outputs.append(name)
+        finally:
+            bus.close(agent_run_id)
+        logger.info(
+            "workflow_stream_drained",
+            agent_run_id=agent_run_id,
+            event_count=event_count,
+            last_event_kind=last_event_kind,
+            got_completed=result is not None,
+        )
     except Exception as exc:  # noqa: BLE001
         logger.error(
             "workflow_run_failed",
@@ -111,25 +157,202 @@ async def run_workflow_for_run(
         raise
 
     tokens, cost = _extract_metrics(result)
+
+    # Decisión success vs failed:
+    # - WorkflowError (Agno cortó el run con excepción) → failed.
+    # - WorkflowCompleted pero finalize devolvió 0 piezas (clean=0 y manual=0)
+    #   → failed. Es el caso típico de rate-limit / auth: cada agente devuelve
+    #   None, los executors plowean con dicts vacíos, y el workflow termina
+    #   "ok" con 0 piezas. Sin esto la UI muestra success y el operador queda
+    #   sin idea de qué pasó.
+    pieces_total = _extract_pieces_total(result)
+    failure_message = _build_failure_message(
+        workflow_error=workflow_error,
+        agent_errors=agent_errors,
+        empty_agent_outputs=empty_agent_outputs,
+        pieces_total=pieces_total,
+        result_present=result is not None,
+    )
+
     db = SessionLocal()
     try:
-        agent_run_repo.mark_finished(
-            db,
-            agent_run_id,
-            output_hash=_hash(_safe_dump(result)),
-            tokens_used=tokens,
-            cost_usd=cost,
-        )
-        logger.info(
-            "workflow_run_finished",
-            agent_run_id=agent_run_id,
-            workflow=WORKFLOW_NAME,
-            session_id=session_id,
-            tokens_used=tokens,
-            cost_usd=cost,
-        )
+        if failure_message is not None:
+            agent_run_repo.mark_failed(db, agent_run_id, failure_message)
+            logger.warning(
+                "workflow_run_marked_failed",
+                agent_run_id=agent_run_id,
+                workflow=WORKFLOW_NAME,
+                session_id=session_id,
+                pieces_total=pieces_total,
+                agent_errors_count=len(agent_errors),
+                reason=failure_message[:200],
+            )
+        else:
+            agent_run_repo.mark_finished(
+                db,
+                agent_run_id,
+                output_hash=_hash(_safe_dump(result)),
+                tokens_used=tokens,
+                cost_usd=cost,
+            )
+            logger.info(
+                "workflow_run_finished",
+                agent_run_id=agent_run_id,
+                workflow=WORKFLOW_NAME,
+                session_id=session_id,
+                tokens_used=tokens,
+                cost_usd=cost,
+                pieces_total=pieces_total,
+            )
     finally:
         db.close()
+
+
+_KNOWN_AGENT_STEPS = {
+    "context_analyst",
+    "ideator",
+    "calendarizer",
+    "copy_batch_generator",
+    "copy_generator_retry",
+}
+
+
+def _summarize_error_event(event: Any) -> dict[str, str]:
+    """Saca la info útil de un RunError/StepError event para mensaje de error."""
+    return {
+        "step": str(getattr(event, "step_name", "") or "?"),
+        "agent": str(getattr(event, "agent_name", "") or ""),
+        "error_type": str(getattr(event, "error_type", "") or ""),
+        "error": str(
+            getattr(event, "error", None)
+            or getattr(event, "content", None)
+            or "(sin detalle)"
+        ),
+    }
+
+
+def _agent_step_with_empty_output(event: Any) -> str | None:
+    """Devuelve el step_name si un step de agente terminó con content vacío.
+
+    Caso típico: el LLM devolvió texto que no parsea contra el output_schema
+    Pydantic. Agno no levanta excepción ni emite StepError; el step termina
+    "ok" con `content=None`. La señal río abajo es 0 piezas, sin pista de
+    quién falló. Acá la capturamos con nombre y orden, para que el mensaje
+    de error pueda decir "el ideator no devolvió output utilizable".
+    """
+    step_name = getattr(event, "step_name", None)
+    if step_name not in _KNOWN_AGENT_STEPS:
+        return None
+    content = getattr(event, "content", None)
+    if content is None:
+        return str(step_name)
+    if isinstance(content, str) and not content.strip():
+        return str(step_name)
+    return None
+
+
+def _extract_pieces_total(result: Any) -> int | None:
+    """Saca `clean + manual_review` del output de finalize.
+
+    Devuelve `None` si el shape no es reconocible — en ese caso no decidimos
+    failed por contar piezas, solo por errores explícitos.
+    """
+    if result is None:
+        return None
+    content = getattr(result, "content", result)
+    if isinstance(content, dict):
+        clean = content.get("clean")
+        manual = content.get("manual_review")
+        if isinstance(clean, int) and isinstance(manual, int):
+            return clean + manual
+    return None
+
+
+def _build_failure_message(
+    *,
+    workflow_error: str | None,
+    agent_errors: list[dict[str, str]],
+    empty_agent_outputs: list[str],
+    pieces_total: int | None,
+    result_present: bool,
+) -> str | None:
+    """Decide si el run debe marcarse failed y arma un mensaje legible.
+
+    Devuelve `None` si el run debe marcarse success.
+    """
+    if workflow_error:
+        return f"Workflow abortado por Agno: {workflow_error}"
+
+    if not result_present:
+        # No vimos WorkflowCompleted ni WorkflowError — el stream cortó raro.
+        suffix = _format_agent_errors(agent_errors) if agent_errors else ""
+        return "El workflow no emitió WorkflowCompleted." + suffix
+
+    if pieces_total == 0:
+        # Tres niveles de detalle, en orden de utilidad:
+        #   1. Errores LLM explícitos (RunError/StepError) — Agno los emitió.
+        #   2. Agentes con content vacío — schema parse falló silenciosamente.
+        #   3. Sin info — caer al genérico.
+        if agent_errors:
+            return "El workflow terminó sin generar piezas." + _format_agent_errors(
+                agent_errors
+            )
+        if empty_agent_outputs:
+            return (
+                "El workflow terminó sin generar piezas. "
+                + _format_empty_outputs(empty_agent_outputs)
+            )
+        return (
+            "El workflow terminó sin generar piezas y no se registraron errores "
+            "LLM explícitos. Revisá los logs del server."
+        )
+
+    return None
+
+
+def _format_empty_outputs(steps: list[str]) -> str:
+    """Mensaje legible para agentes con output vacío (schema parse failure)."""
+    seen: list[str] = []
+    for s in steps:
+        if s not in seen:
+            seen.append(s)
+    pretty = ", ".join(seen)
+    return (
+        f"Estos agentes no devolvieron output parseable contra su schema: "
+        f"{pretty}. Causa típica: el LLM devolvió texto que no matchea el "
+        f"Pydantic esperado (revisá el chat del run para ver la respuesta cruda)."
+    )
+
+
+def _format_agent_errors(errors: list[dict[str, str]]) -> str:
+    """Render de errores LLM para el `error_message` del row."""
+    parts: list[str] = []
+    for err in errors[:5]:
+        label = err.get("step") or err.get("agent") or "agente"
+        etype = err.get("error_type") or ""
+        detail = err.get("error", "")[:200]
+        if etype:
+            parts.append(f"{label} ({etype}): {detail}")
+        else:
+            parts.append(f"{label}: {detail}")
+    rendered = " · ".join(parts)
+    if len(errors) > 5:
+        rendered += f" · (+{len(errors) - 5} errores más)"
+    return f" Errores LLM: {rendered}"
+
+
+def _serialize_event(event: Any) -> dict[str, Any]:
+    """Convierte un evento Agno a dict liviano para SSE.
+
+    Los eventos son dataclasses con `to_dict()` (Agno lo provee). Si por
+    alguna razón faltara, caemos a un repr para no romper el stream.
+    """
+    if hasattr(event, "to_dict"):
+        try:
+            return cast(dict[str, Any], event.to_dict())
+        except Exception:  # noqa: BLE001
+            pass
+    return {"event": getattr(event, "event", "Unknown"), "repr": repr(event)[:500]}
 
 
 def _extract_metrics(result: Any) -> tuple[int | None, float | None]:
