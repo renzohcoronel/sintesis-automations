@@ -1,8 +1,8 @@
-"""Constantes globales: límites de plataforma, defaults."""
+"""Constantes globales: límites de plataforma, defaults, catálogo de modelos LLM."""
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 
 class PlatformLimits(TypedDict):
@@ -19,15 +19,66 @@ PLATFORM_LIMITS: dict[str, PlatformLimits] = {
     "youtube": {"copy_max": 5000, "hashtags_max": 15},
 }
 
+# --- Catálogo de modelos LLM (multi-provider) ---
+# El operador elige provider + modelo desde /settings; la key del provider activo
+# se persiste en `app_settings`. Mantener la lista al día — los IDs van tal cual
+# al SDK de Agno (Claude / OpenAIChat / OpenRouter).
+
+Provider = Literal["anthropic", "openai", "openrouter"]
+
+PROVIDERS: tuple[Provider, ...] = ("anthropic", "openai", "openrouter")
+
+
+class ModelEntry(TypedDict):
+    id: str
+    display_name: str
+
+
+MODEL_CATALOG: dict[Provider, list[ModelEntry]] = {
+    "anthropic": [
+        {"id": "claude-opus-4-7", "display_name": "Claude Opus 4.7"},
+        {"id": "claude-sonnet-4-6", "display_name": "Claude Sonnet 4.6"},
+        {"id": "claude-haiku-4-5-20251001", "display_name": "Claude Haiku 4.5"},
+    ],
+    "openai": [
+        {"id": "gpt-4o", "display_name": "GPT-4o"},
+        {"id": "gpt-4o-mini", "display_name": "GPT-4o mini"},
+        {"id": "o3-mini", "display_name": "o3-mini"},
+    ],
+    "openrouter": [
+        {"id": "anthropic/claude-3.5-sonnet", "display_name": "Claude 3.5 Sonnet (via OpenRouter)"},
+        {"id": "openai/gpt-4o", "display_name": "GPT-4o (via OpenRouter)"},
+        {"id": "openai/gpt-4o-mini", "display_name": "GPT-4o mini (via OpenRouter)"},
+        {
+            "id": "meta-llama/llama-3.3-70b-instruct",
+            "display_name": "Llama 3.3 70B Instruct (via OpenRouter)",
+        },
+        {
+            "id": "google/gemini-2.0-flash-exp",
+            "display_name": "Gemini 2.0 Flash (via OpenRouter)",
+        },
+    ],
+}
+
 DEFAULT_MODEL = "claude-opus-4-7"
 
-# Modelos que la UI ofrece en el dropdown de /settings. Mantener alineado con
-# los IDs reales de Anthropic — Agno los pasa tal cual al SDK.
-SUPPORTED_MODELS: list[str] = [
-    "claude-opus-4-7",
-    "claude-sonnet-4-6",
-    "claude-haiku-4-5-20251001",
-]
+# Legacy alias — consumido por `app/api/routes/ui/settings.py` hasta que U5 lo
+# reemplace por `MODEL_CATALOG`. NO usar en código nuevo.
+SUPPORTED_MODELS: list[str] = [entry["id"] for entry in MODEL_CATALOG["anthropic"]]
+
+
+def provider_for_model(model_id: str) -> Provider | None:
+    """Busca `model_id` en el catálogo y retorna su provider (o None si no existe).
+
+    Permite derivar el provider del fallback final (`DEFAULT_MODEL`) y validar
+    que un `default_model` guardado en SQLite pertenezca al `default_provider`
+    elegido (cross-validation R11).
+    """
+    for provider, entries in MODEL_CATALOG.items():
+        for entry in entries:
+            if entry["id"] == model_id:
+                return provider
+    return None
 
 # Pillar token admite letras, dígitos y dashes — los pillars son free-text y
 # `naming_parser.build` sanitiza espacios/símbolos a dashes.
