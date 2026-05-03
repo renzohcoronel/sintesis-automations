@@ -1,0 +1,178 @@
+"""Workflow Agno: pipeline biweekly content.
+
+Pasos:
+1. load_context (executor) — lee plan + brand + okrs, crea cycle.
+2. context_analyst (Agent LLM) — produce StrategicBrief.
+3. prepare_ideator_input (executor).
+4. ideator (Agent LLM) — produce ContentIdeas.
+5. prepare_calendarizer_input (executor).
+6. calendarizer (Agent LLM) — produce CalendarizerOutput (skeletons).
+7. persist_skeleton (executor) — naming + popula `skeletons` en session_state.
+8. Condition `plan.includes_copy`:
+   - then:
+       prepare_batch_input → copy_batch_generator (Agent LLM, BATCH coherente)
+       merge_and_validate_batch → separa clean / retry_queue
+       Loop retry_failed (max=200, end=retry_queue_empty):
+           pop_next_retry
+           prepare_retry_input → copy_generator (Agent LLM, single retry)
+           merge_and_validate_single (puede re-encolar hasta MAX_RETRY_ATTEMPTS)
+   - else_steps:
+       apply_naming_to_skeletons (executor) — planes sin copy.
+9. persist_all (executor) — commit-per-piece de clean + manual_review.
+10. finalize (executor).
+
+El BackgroundTask `run_workflow_for_run` invoca `workflow.arun(...)`,
+extrae tokens+cost del `WorkflowRunOutput.metrics` y los persiste en
+`agent_runs` al cierre.
+"""
+
+from __future__ import annotations
+
+from typing import Any, cast
+
+from agno.db.sqlite import SqliteDb
+from agno.workflow import Condition, Loop, Step, Workflow
+
+from app.agents.base import resolve_runtime_settings
+from app.agents.content.calendarizer import build_calendarizer
+from app.agents.content.context_analyst import build_context_analyst
+from app.agents.content.copy_batch_generator import build_copy_batch_generator
+from app.agents.content.copy_generator import build_copy_generator
+from app.agents.content.ideator import build_ideator
+from app.config import settings
+from app.db.session import SessionLocal
+from app.workflows.executors import (
+    apply_naming_to_skeletons,
+    finalize,
+    has_pending_retries,
+    load_context,
+    merge_and_validate_batch,
+    merge_and_validate_single,
+    persist_all,
+    persist_skeleton,
+    plan_includes_copy,
+    pop_next_retry,
+    prepare_batch_input,
+    prepare_calendarizer_input,
+    prepare_ideator_input,
+    prepare_retry_input,
+    retry_queue_empty,
+)
+
+WORKFLOW_NAME = "biweekly-content"
+WORKFLOW_ID = "biweekly_content"
+
+
+def _agno_db() -> SqliteDb:
+    """SqliteDb apuntando al mismo `data/app.db`. Agno crea sus tablas
+    propias (sessions, metrics, traces) sin colisionar con las nuestras."""
+    db_url = settings.DATABASE_URL
+    if db_url.startswith("sqlite:///"):
+        db_file = db_url.replace("sqlite:///", "", 1)
+    elif db_url.startswith("sqlite+pysqlite:///"):
+        db_file = db_url.replace("sqlite+pysqlite:///", "", 1)
+    else:
+        db_file = "data/agno.db"
+    return SqliteDb(db_file=db_file)
+
+
+def build_content_workflow() -> Workflow:
+    """Construye el workflow con un snapshot fresco de settings por agente."""
+    db = SessionLocal()
+    try:
+        api_key, analyst_model = resolve_runtime_settings(db, "context_analyst")
+        _, ideator_model = resolve_runtime_settings(db, "ideator")
+        _, calendarizer_model = resolve_runtime_settings(db, "calendarizer")
+        _, batch_model = resolve_runtime_settings(db, "copy_batch_generator")
+        _, retry_model = resolve_runtime_settings(db, "copy_generator")
+    finally:
+        db.close()
+
+    context_analyst = build_context_analyst(
+        api_key=api_key, model_override=analyst_model
+    )
+    ideator = build_ideator(api_key=api_key, model_override=ideator_model)
+    calendarizer = build_calendarizer(
+        api_key=api_key, model_override=calendarizer_model
+    )
+    copy_batch = build_copy_batch_generator(
+        api_key=api_key, model_override=batch_model
+    )
+    copy_retry = build_copy_generator(
+        api_key=api_key, model_override=retry_model
+    )
+
+    def _exec(fn: Any) -> Any:
+        # Agno introspecta runtime y acepta `(step_input, run_context)` cuando
+        # el executor declara `run_context`. El type stub solo declara la
+        # signatura simple — casteamos a `Any` para mantener mypy strict.
+        return cast(Any, fn)
+
+    retry_loop = Loop(
+        name="retry_failed_pieces",
+        max_iterations=200,
+        end_condition=retry_queue_empty,
+        steps=[
+            Step(name="pop_next_retry", executor=_exec(pop_next_retry)),
+            Step(name="prepare_retry_input", executor=_exec(prepare_retry_input)),
+            Step(name="copy_generator_retry", agent=copy_retry),
+            Step(
+                name="merge_and_validate_single",
+                executor=_exec(merge_and_validate_single),
+            ),
+        ],
+    )
+
+    retry_branch = Condition(
+        name="retry_if_pending",
+        evaluator=has_pending_retries,
+        steps=[retry_loop],
+        else_steps=[],
+    )
+
+    copy_branch = Condition(
+        name="copy_branch",
+        evaluator=plan_includes_copy,
+        steps=[
+            Step(name="prepare_batch_input", executor=_exec(prepare_batch_input)),
+            Step(name="copy_batch_generator", agent=copy_batch),
+            Step(
+                name="merge_and_validate_batch",
+                executor=_exec(merge_and_validate_batch),
+            ),
+            retry_branch,
+        ],
+        else_steps=[
+            Step(
+                name="apply_naming_to_skeletons",
+                executor=_exec(apply_naming_to_skeletons),
+            ),
+        ],
+    )
+
+    return Workflow(
+        id=WORKFLOW_ID,
+        name=WORKFLOW_NAME,
+        description=(
+            "Pipeline quincenal: Analista → Ideador → Calendarizador → "
+            "Copy Batch (coherencia) + retry per-pieza para violaciones."
+        ),
+        db=_agno_db(),
+        steps=[
+            Step(name="load_context", executor=_exec(load_context)),
+            Step(name="context_analyst", agent=context_analyst),
+            Step(name="prepare_ideator_input", executor=_exec(prepare_ideator_input)),
+            Step(name="ideator", agent=ideator),
+            Step(
+                name="prepare_calendarizer_input",
+                executor=_exec(prepare_calendarizer_input),
+            ),
+            Step(name="calendarizer", agent=calendarizer),
+            Step(name="persist_skeleton", executor=_exec(persist_skeleton)),
+            copy_branch,
+            Step(name="persist_all", executor=_exec(persist_all)),
+            Step(name="finalize", executor=_exec(finalize)),
+        ],
+        store_executor_outputs=True,
+        telemetry=False,
+    )

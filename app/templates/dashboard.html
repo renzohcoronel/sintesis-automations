@@ -4,7 +4,7 @@
 <header class="grid">
   <hgroup>
     <h1>Dashboard</h1>
-    <p class="muted">Clientes activos.</p>
+    <p class="muted">{{ rows | length }} cliente{{ "s" if rows | length != 1 else "" }} activo{{ "s" if rows | length != 1 else "" }}.</p>
   </hgroup>
   <div style="text-align: right;">
     <a role="button" class="secondary" href="/clients">Ver todos los clientes</a>
@@ -12,12 +12,14 @@
   </div>
 </header>
 
+{% include "_components/system_status_panel.html" %}
+
 {% if rows %}
 <table>
   <thead>
     <tr>
       <th scope="col">Cliente</th>
-      <th scope="col">Plataformas</th>
+      <th scope="col">Plan</th>
       <th scope="col">Cycles</th>
       <th scope="col">Piezas pendientes</th>
     </tr>
@@ -26,7 +28,7 @@
     {% for row in rows %}
     <tr>
       <td><a href="/clients/{{ row.client.slug }}">{{ row.client.name }}</a></td>
-      <td>{{ row.client.active_platforms | join(", ") }}</td>
+      <td>{% if row.client.service_plan %}<code>{{ row.client.service_plan.slug }}</code>{% else %}—{% endif %}</td>
       <td>{{ row.cycles_count }}</td>
       <td>
         {% if row.manual_review_count %}

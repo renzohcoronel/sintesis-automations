@@ -1,12 +1,16 @@
 """Indexación de Brand Vault Markdown → LanceDB.
 
 Estrategia:
-1. Parsear Markdown con `brand_vault_parser`.
+1. Parsear Markdown con `brand_vault_parser` (recibe contenido desde DB).
 2. Tomar las secciones narrativas y, si son largas, dividirlas en sub-chunks
    por bloque de párrafos (separados por línea en blanco) sin partir oraciones.
 3. Generar embeddings (módulo `embeddings`) y persistir en LanceDB.
 
 Idempotencia: cada re-indexación reemplaza la tabla del cliente — `_overwrite_table`.
+
+El contenido del Brand Vault viene siempre desde la tabla `brand_vaults` en
+SQLite (source-of-truth). Los `.md` en disco son ficción versionada usada
+solo en el seed inicial.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ import lancedb
 
 from app.config import settings
 from app.core.logging import get_logger
-from app.knowledge.brand_vault_parser import BrandVault, parse_brand_vault_file
+from app.knowledge.brand_vault_parser import BrandVault, parse_brand_vault
 from app.knowledge.embeddings import EMBEDDING_DIM, embed_text
 
 logger = get_logger(__name__)
@@ -85,9 +89,13 @@ def _table_list(db: lancedb.DBConnection) -> list[str]:
     return list(raw)
 
 
-def index_brand_vault(client_slug: str, source_path: Path | str) -> int:
-    """Indexa el Brand Vault del cliente y devuelve la cantidad de chunks indexados."""
-    vault: BrandVault = parse_brand_vault_file(source_path, client_slug)
+def index_brand_vault(client_slug: str, content: str) -> int:
+    """Indexa el Brand Vault del cliente desde su contenido markdown.
+
+    `content` debe venir desde la tabla `brand_vaults` en SQLite (la
+    source-of-truth). Devuelve la cantidad de chunks indexados.
+    """
+    vault: BrandVault = parse_brand_vault(content, client_slug)
     table_name = _table_name(client_slug)
     db = _connect()
 
@@ -104,7 +112,6 @@ def index_brand_vault(client_slug: str, source_path: Path | str) -> int:
                     "client_slug": client_slug,
                     "section": section,
                     "content": chunk,
-                    "source_file": str(source_path),
                     "indexed_at": indexed_at,
                     "vector": embed_text(embed_input),
                 }

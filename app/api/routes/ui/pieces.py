@@ -13,7 +13,8 @@ from app.db.models.client import Client
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
 from app.db.repositories import client_repo, content_piece_repo
-from app.knowledge.brand_vault_parser import BrandRules, parse_brand_vault_file
+from app.knowledge.brand_vault_loader import load_brand_rules
+from app.knowledge.brand_vault_parser import BrandRules
 from app.schemas.content_piece import ContentPiece as ContentPieceSchema
 from app.schemas.piece_actions import EditRequest, OverrideRequest
 from app.validators.brand_compliance import validate_brand_compliance
@@ -37,25 +38,21 @@ def _load_piece_or_404(
     return piece, cycle, client
 
 
-def _load_brand_rules(client_slug: str) -> BrandRules:
-    from pathlib import Path
-
-    path = Path(f"brand_vaults/{client_slug}.md")
-    if path.exists():
-        vault = parse_brand_vault_file(path, client_slug)
-        return vault.rules
-    return BrandRules()
+def _load_brand_rules(db: Session, client: Client) -> BrandRules:
+    """Lee las reglas duras del Brand Vault desde DB (source-of-truth)."""
+    return load_brand_rules(db, client_id=client.id, client_slug=client.slug)
 
 
-def _rules_hash_drift(piece: ContentPiece, client: Client | None) -> bool:
+def _rules_hash_drift(db: Session, piece: ContentPiece, client: Client | None) -> bool:
     """True si las reglas actuales difieren del hash persistido al validar/aprobar."""
     if not piece.validators_rules_hash or client is None:
         return False
-    current = compute_rules_hash(_load_brand_rules(client.slug), piece.platform)
+    current = compute_rules_hash(_load_brand_rules(db, client), piece.platform)
     return current != piece.validators_rules_hash
 
 
 def _render_detail(
+    db: Session,
     request: Request,
     piece: ContentPiece,
     cycle: ContentCycle,
@@ -73,7 +70,7 @@ def _render_detail(
             "piece": piece,
             "edit_values": edit_values,
             "edit_error": edit_error,
-            "rules_hash_drift": _rules_hash_drift(piece, client),
+            "rules_hash_drift": _rules_hash_drift(db, piece, client),
         },
     )
 
@@ -87,7 +84,7 @@ def piece_detail(
     piece_id: int, request: Request, db: Session = Depends(get_db)
 ) -> HTMLResponse:
     piece, cycle, client = _load_piece_or_404(db, piece_id)
-    return _render_detail(request, piece, cycle, client)
+    return _render_detail(db, request, piece, cycle, client)
 
 
 @router.post("/pieces/{piece_id}/approve-override", response_class=HTMLResponse)
@@ -110,6 +107,7 @@ def approve_override(
         validated = OverrideRequest(reason=reason)
     except ValidationError as exc:
         return _render_detail(
+            db,
             request,
             piece,
             cycle,
@@ -119,7 +117,7 @@ def approve_override(
 
     if client is None:
         raise HTTPException(status_code=404, detail="Cliente del cycle no existe")
-    current_hash = compute_rules_hash(_load_brand_rules(client.slug), piece.platform)
+    current_hash = compute_rules_hash(_load_brand_rules(db, client), piece.platform)
     updated = content_piece_repo.approve_with_override(
         db,
         piece_id,
@@ -136,7 +134,7 @@ def approve_override(
         client_slug=client.slug if client else None,
         reason_length=len(validated.reason),
     )
-    return _render_detail(request, updated, cycle, client)
+    return _render_detail(db, request, updated, cycle, client)
 
 
 @router.post("/pieces/{piece_id}/edit", response_class=HTMLResponse)
@@ -174,6 +172,7 @@ def edit_piece(
         )
     except ValidationError as exc:
         return _render_detail(
+            db,
             request,
             piece,
             cycle,
@@ -197,7 +196,7 @@ def edit_piece(
         hashtags=list(validated.hashtags),
         design_notes=validated.design_notes,
     )
-    brand_rules = _load_brand_rules(client.slug)
+    brand_rules = _load_brand_rules(db, client)
     brand_violations = validate_brand_compliance(candidate, brand_rules).violations
     format_violations = validate_format(candidate, client_slug=client.slug).violations
     new_violations = brand_violations + format_violations
@@ -229,10 +228,11 @@ def edit_piece(
 
     if new_status == "borrador_ia":
         # Pieza limpia: re-render sin form de edit. Las violaciones quedan vacías.
-        return _render_detail(request, updated, cycle, client)
+        return _render_detail(db, request, updated, cycle, client)
 
     # Sigue fallando: re-render con form pre-llenado para reintento.
     return _render_detail(
+        db,
         request,
         updated,
         cycle,

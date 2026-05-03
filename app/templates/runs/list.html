@@ -9,10 +9,13 @@
   </ul>
 </nav>
 
-<header>
+<hgroup>
   <h1>Runs de {{ current_client.name }}</h1>
-  <p class="muted">Auditoría completa de cada invocación del strategy_coordinator.</p>
-</header>
+  <p class="muted">
+    Cliente: <strong>{{ current_client.name }}</strong> · {{ runs | length }} runs registrados.
+    Cada run mapea a una ejecución del Workflow Agno (Analista → Ideador → Calendarizador → Copy).
+  </p>
+</hgroup>
 
 {% if runs %}
 <table>
@@ -25,20 +28,13 @@
       <th scope="col">Tokens</th>
       <th scope="col">Costo</th>
       <th scope="col">Cycle</th>
-      <th scope="col">Timeline</th>
     </tr>
   </thead>
   <tbody>
     {% for run in runs %}
     <tr>
       <td>#{{ run.id }}</td>
-      <td>
-        {% if run.status == "success" %}<mark class="success">success</mark>
-        {% elif run.status == "failed" %}<mark class="error">failed</mark>
-        {% elif run.status == "running" %}<mark class="warning">running</mark>
-        {% else %}<mark>{{ run.status }}</mark>
-        {% endif %}
-      </td>
+      <td>{% with kind='run', status=run.status %}{% include "_components/status_badge.html" %}{% endwith %}</td>
       <td>{{ run.started_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
       <td>
         {% if run.finished_at %}
@@ -57,10 +53,9 @@
           —
         {% endif %}
       </td>
-      <td><a href="/runs/{{ run.id }}/timeline">Timeline</a></td>
     </tr>
     {% if run.error_message %}
-    <tr><td colspan="8"><small class="error">{{ run.error_message }}</small></td></tr>
+    <tr><td colspan="7"><small class="error">{{ run.error_message }}</small></td></tr>
     {% endif %}
     {% endfor %}
   </tbody>

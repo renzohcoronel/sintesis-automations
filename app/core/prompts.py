@@ -1,9 +1,11 @@
 """Helper para cargar prompts.
 
-Tras F2.R7 la fuente de verdad es la tabla `prompts` en SQLite. La función
-`seed_prompts_if_empty()` corre al startup y, si la tabla está vacía, importa
-los `.md` del directorio `prompts/`. Después del primer arranque los `.md` en
-git son ficción versionada — los cambios efectivos se hacen via la UI.
+Tras F2.R7 la fuente de verdad es la tabla `prompts` en SQLite. Al lifespan
+`seed_prompts_if_empty()` importa los `.md` del directorio `prompts/` que
+**aún no estén en DB** (modo aditivo: agregar un prompt nuevo a `prompts/`
+y reiniciar lo upsertea con `version=1`; ediciones existentes en DB nunca
+se sobreescriben). Después del primer arranque los `.md` en git son ficción
+versionada — los cambios efectivos se hacen via la UI.
 
 Si la tabla todavía está vacía cuando se llama `load_prompt` (caso edge: la
 seed falló), lee del disco como fallback. Sin cache: se lee en cada call.
@@ -40,19 +42,25 @@ def load_prompt(relative_path: str, **vars: str) -> str:
 
 
 def seed_prompts_if_empty() -> int:
-    """Si la tabla `prompts` está vacía, importa todos los `.md` de PROMPTS_DIR.
+    """Importa cada `.md` del directorio `prompts/` que aún no esté en la tabla.
 
-    Devuelve el número de prompts importados (0 si ya había datos).
+    **Aditivo**: si un prompt ya tiene row en DB, no se toca (preserva la
+    edición del operador). Si un `.md` nuevo aparece en disco y no está en
+    DB, se upsertea con `version=1`. Devuelve el número de prompts
+    importados en este arranque (0 si todos ya estaban).
+
+    El nombre conserva el legacy `_if_empty` por compatibilidad con
+    callers/logs existentes — la semántica nueva es "import-missing-only".
     """
     if not PROMPTS_DIR.exists():
         return 0
     db = SessionLocal()
     try:
-        if prompt_repo.count(db) > 0:
-            return 0
         imported = 0
         for md_file in sorted(PROMPTS_DIR.rglob("*.md")):
             relative = md_file.relative_to(PROMPTS_DIR).as_posix()
+            if prompt_repo.get_by_name(db, relative) is not None:
+                continue
             content = md_file.read_text(encoding="utf-8")
             prompt_repo.upsert(db, name=relative, content=content)
             imported += 1

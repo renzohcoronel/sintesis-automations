@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Multi-agent system built on [Agno](https://www.agno.com/) over Claude `claude-opus-4-7`. It generates the biweekly content grid for a digital marketing agency: Brand Vault + OKRs + commercial dates + trends → 15-30 `ContentPiece` rows persisted as `borrador_ia` for human approval.
+Multi-agent system built on [Agno](https://www.agno.com/) over Claude `claude-opus-4-7`. It generates the biweekly content grid for a digital marketing agency: Brand Vault + OKRs + plan contratado (`ServicePlan`) + commercial dates + trends → grilla calendarizada según `format_mix` del plan, persistida como `borrador_ia` para aprobación humana.
 
 That single flow — Content Calendarization — is the entire scope of the current implementation.
 
@@ -31,24 +31,45 @@ SQLite lives at `./data/app.db`. To reset: stop server, `rm data/app.db migratio
 
 ## Architecture
 
-### One pipeline
+### One pipeline (Agno Workflow)
 
-The Content Calendarization flow lives in `app/agents/content/`. It is a procedural orchestrator (`strategy_coordinator.py`), **not** an Agno `Team`, because the retry-with-feedback loop per piece needs explicit control. Wrapping it as a Team later (for streaming/tracing per sub-agent in AgentOS) is straightforward.
+The Content Calendarization flow vive como un `agno.workflow.Workflow` declarativo en `app/workflows/content_workflow.py`. **Cinco agentes Agno** (`Agent`) + executors Python (`StepInput → StepOutput`) más Loops y Conditions nativos del runtime. La premisa central es **coherencia narrativa cross-pieza**: el copy se genera en un solo batch para que la grilla cuente una historia, y solo las piezas que fallan validación caen al retry granular.
 
-The flow:
+```
+load_context (executor)
+  → context_analyst (Agent)            → StrategicBrief
+    → prepare_ideator_input (executor)
+      → ideator (Agent)                → ContentIdeas (≥1.5x pieces_per_cycle)
+        → prepare_calendarizer_input (executor)
+          → calendarizer (Agent)       → CalendarizerOutput (skeletons)
+            → persist_skeleton (executor)
+              → Condition plan.includes_copy:
+                  then:
+                    prepare_batch_input (executor)
+                    copy_batch_generator (Agent)  → BatchCopyOutput (BATCH coherente, 1 LLM call)
+                    merge_and_validate_batch (executor) — separa clean / retry_queue
+                    Condition has_pending_retries:
+                      then: Loop retry_failed_pieces (max=200, end=retry_queue_empty):
+                              pop_next_retry
+                              prepare_retry_input (con feedback + siblings clean)
+                              copy_generator (Agent, single retry) → CopyContent
+                              merge_and_validate_single (re-encola hasta MAX_RETRY_ATTEMPTS=2)
+                  else_steps: apply_naming_to_skeletons (planes sin copy)
+              → persist_all (executor) — commit-per-piece de clean + manual_review
+              → finalize (executor)
+```
 
-1. Strategy Coordinator pulls Brand Vault rules + active OKRs + commercial dates + weekly trends.
-2. Calls Grid Planner (LLM) → 15-30 `ContentPiece` skeletons (`date`, `platform`, `pillar`, `format`, `theme`).
-3. For each skeleton, calls Copy Generator (LLM) → fills `copy`, `cta`, `hashtags`, `design_notes`.
-4. Each generated piece passes through Brand Compliance + Format validators (pure Python, **not** prompts).
-5. On violations, retries the Copy Generator with feedback up to 2 times. Pieces still violating after 2 retries land in `requiere_revision_manual` (status string is Spanish to match the rest of the schema).
-6. Persists a `ContentCycle` row, **and persists each `ContentPiece` in its own commit** (commit-per-piece — partial-write safe). Persists every agent input/output as an `AgentMessage` row (system + user + response + metrics) for the timeline. At the end aggregates `tokens_used` + `cost_usd` from `agent_messages` and writes them on the `agent_runs` row. The grid landing in Notion DB Grilla as `borrador_ia` is still pending (`NotionDatabases.create_content_piece` exists but is not wired in).
+Persistencia: Agno usa `SqliteDb` apuntando al mismo `data/app.db` y crea sus tablas `agno_sessions` + `agno_schema_versions`. Nuestro `agent_runs` row (handle público para la UI) se crea sincrónicamente al trigger; el BackgroundTask invoca `await workflow.arun(input=..., session_id=...)` y al cierre extrae tokens+cost del `WorkflowRunOutput.metrics` para escribirlos en `agent_runs.tokens_used`/`cost_usd`. `telemetry=False` en el `Workflow` — no se postea a `os-api.agno.com`.
 
-### Cross-platform prompts vs Meta-only validator
+**Batch + retry — la mecánica de coherencia.** El `copy_batch_generator` ve TODAS las skeletons + brand vault + brief en un solo prompt y produce los copies de toda la quincena con coherencia narrativa explícita (sin repetir hooks, con callbacks entre piezas, con progresión de tema). El executor `merge_and_validate_batch` aplica los copies a las skeletons y corre validators per-pieza; las que pasan van a `clean_pieces`, las que fallan al `retry_queue`. El Loop `retry_failed_pieces` saca de a una pieza, la pasa al `copy_generator` (modo single retry) con las siblings ya aprobadas como contexto + las violaciones específicas, y re-valida; con `MAX_RETRY_ATTEMPTS=2` la pieza puede ser reencolada o caer a `manual_review`. El executor `persist_all` hace commit-per-piece (partial-write safe). Validators son **defensivos**: payload no parseable cuenta como violación máxima, no rompe el step.
+
+La grilla landing en Notion DB Grilla as `borrador_ia` sigue siendo MANUAL desde la UI (`NotionDatabases.create_content_piece` se invoca solo cuando el operador hace click en "Sincronizar a Notion").
+
+### Plataformas y formatos vienen del `ServicePlan` del cliente
 
 Grid Planner and Copy Generator prompts (`prompts/content/*.md`) reference Instagram, Facebook, LinkedIn, TikTok, YouTube, X. Per-platform character/hashtag limits live in `app/core/constants.py:PLATFORM_LIMITS`.
 
-But client creation is gated by `app/schemas/client.py:_only_meta_platforms`, which today accepts only `{instagram, facebook}`. To widen this, change `ALLOWED_PLATFORMS` there. Do **not** strip the non-Meta platforms from the prompts thinking they're leftover — they're intentional.
+Cada cliente tiene un `service_plan_id` (NOT NULL) que apunta a un `ServicePlan`. El plan declara cantidades **mensuales** en `format_mix: dict[Platform, dict[ContentFormat, monthly_count]]`. El workflow las reparte automáticamente entre las dos quincenas del mes (`monthly_to_biweekly_format_mix(monthly_mix, cycle_start)`): 1ra mitad usa `ceil(monthly/2)`, 2da mitad usa `floor(monthly/2)`. La suma de ambas quincenas siempre = total mensual. El calendarizer recibe la matriz quincenal y la respeta exacto. El workflow saltea el Copy Generator si `plan.includes_copy=False`. Para habilitar una plataforma nueva: ningún cambio de schema — basta crear un plan que la incluya.
 
 ### Layer rules (strictly enforced)
 
@@ -68,10 +89,10 @@ Imports are always absolute from `app` (never `from ..config`).
 
 ### Persistence
 
-- SQLite via SQLAlchemy 2.0 `Mapped[T]` style. Sync sessions. Two Alembic migrations (baseline + `add_content_pieces_and_agent_messages`). Schema: `clients`, `okrs`, `content_cycles`, `agent_runs`, `content_pieces`, `agent_messages`.
+- SQLite via SQLAlchemy 2.0 `Mapped[T]` style. Sync sessions. Schema actual (`alembic upgrade head`): `clients`, `service_plans`, `okrs`, `content_cycles`, `content_pieces`, `agent_runs`, `brand_vaults`, `brand_vault_versions`, `brand_vault_edits`, `prompts`, `prompt_versions`, `app_settings`. Plus tablas Agno (`agno_sessions`, `agno_schema_versions`) en el mismo file.
 - `app/db/models/__init__.py` is **load-bearing**: every model must be imported there or `alembic revision --autogenerate` will produce empty migrations.
 - LanceDB at `./data/lancedb/` stores Brand Vault chunks for semantic retrieval (`app/knowledge/`).
-- Adding a new client requires no code change — only env vars (none required for Notion-only flow), a Brand Vault file, and `POST /api/clients/`.
+- Adding a new client requires no code change — un `ServicePlan` activo (creado desde `/service-plans`), un Brand Vault y `POST /api/clients/` con `service_plan_id`.
 
 ### UI administrativa custom (Fase 1)
 
@@ -104,7 +125,9 @@ The UI exposes:
 
 ### Prompts as data
 
-Prompts live in `prompts/content/*.md` (3 files: `strategy_coordinator.md`, `grid_planner.md`, `copy_generator.md`) as Markdown, **not** as Python strings. Loaded via `app/core/prompts.py:load_prompt`. When changing agent behavior, edit the Markdown, not the Python.
+Prompts live in `prompts/content/*.md` (4 files: `context_analyst.md`, `ideator.md`, `calendarizer.md`, `copy_generator.md`) as Markdown, **not** as Python strings. Loaded via `app/core/prompts.py:load_prompt`. When changing agent behavior, edit the Markdown, not the Python.
+
+`seed_prompts_if_empty()` corre al lifespan en modo **aditivo**: importa de disco solo los `.md` que aún no estén en la tabla `prompts`. Esto permite agregar un agente nuevo + su prompt y que aparezca solo en el próximo arranque, sin tocar código de seed.
 
 ### Scheduling
 
@@ -114,7 +137,7 @@ Prompts live in `prompts/content/*.md` (3 files: `strategy_coordinator.md`, `gri
 |---|---|
 | `biweekly_cycle_generation` | days 1 & 16, 07:00 |
 
-It iterates active clients and calls `run_strategy_coordinator`. Manual trigger: `POST /api/triggers/generate-cycle/{slug}`.
+It iterates active clients and invoca el Workflow Agno por cliente vía `run_workflow_for_run` (`app/api/services/strategy_runner.py`). Manual trigger: `POST /api/triggers/generate-cycle/{slug}`.
 
 ### Auditing
 
@@ -139,14 +162,13 @@ Every agent execution writes a row to `agent_runs` (`client_id`, `agent_name`, `
 
 What you can rely on existing in the code right now:
 
-- **Single content pipeline**: Strategy Coordinator → Grid Planner → Copy Generator → validators (Brand Compliance + Format), with up to 2 retries per piece, manual-review fallback. Each `ContentPiece` persists in its own commit (partial-write safe). Each agent invocation persists as an `AgentMessage` (system + user + response + tokens + cost) for the timeline. Run-level `tokens_used` and `cost_usd` aggregated and written on `agent_runs` at close.
+- **Pipeline Agno Workflow**: Context Analyst → Ideator → Calendarizer → Copy Generator (este último condicional según `plan.includes_copy`) → validators (Brand Compliance + Format), con retry-with-feedback (max 3 attempts) en el Copy Loop nativo de Agno. Pieces que persisten violaciones tras agotar el budget caen a `requiere_revision_manual`. Cada `ContentPiece` persiste en commit propio. Tokens/cost agregados desde `WorkflowRunOutput.metrics` y escritos en `agent_runs` al cierre.
+- **`ServicePlan` como contrato comercial**: `service_plans.format_mix` (matriz `{platform: {format: count}}`) define exactamente la grilla esperada por ciclo. CRUD desde `/service-plans`.
 - **Per-client Brand Vault**: parsed from `brand_vaults/{slug}.md` and indexed into LanceDB. Retrieval available to Copy Generator via the `get_brand_vault_context` tool.
 - **Notion service** with rate-limited client (`app/services/notion/client.py`) and typed helpers for Clients DB, Content Grid DB, Trends DB, Commercial Dates DB (`app/services/notion/databases.py`).
-- **Meta-only client validator** at creation time (`active_platforms` ⊆ `{instagram, facebook}`), enforced via Pydantic.
 - **Single biweekly cron** (`biweekly_cycle_generation`, days 1 & 16 at 07:00) plus a matching manual trigger endpoint, both routed through the shared `create_agent_run_for_strategy` helper.
-- **HITL UI** (Fase 1) at `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/pieces/{id}` (incl. POST handlers for `approve-override` + `edit`), `/runs/{id}/timeline`, plus a manual trigger with HTMX polling (`POST /clients/{slug}/generate` + `GET /api/runs/{run_id}/status?slug=...`).
+- **HITL UI** (Fase 1) at `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/pieces/{id}` (incl. POST handlers for `approve-override` + `edit`), `/runs/{id}/timeline`, plus a manual trigger with HTMX polling (`POST /clients/{slug}/generate` + `GET /api/runs/{run_id}/status?slug=...`). UI de planes en `/service-plans`.
 - **`/health/detailed`** that reports Notion + DB integration status without failing the request.
-- **Two Alembic migrations** with 6 tables: `clients`, `okrs`, `content_cycles`, `agent_runs`, `content_pieces`, `agent_messages`.
 
 ## Roadmap (not implemented)
 
@@ -155,7 +177,7 @@ The following capabilities are **not** in the codebase today. Plan accordingly �
 ### Reporting workflow
 - **Platform metrics extraction** from Meta Ads + Instagram/Facebook Insights into a `platform_metrics` table. Daily 04:00 cron. (Requires reintroducing a Meta service in `app/services/`, the model + repository, the extraction step, and the env vars `META_ACCESS_TOKEN_*`, `META_AD_ACCOUNT_ID_*`, `META_IG_ACCOUNT_ID_*`, `META_FB_PAGE_ID_*`.)
 - **Weekly diagnosis agent** applying the protocol's Phase 6.1 matrix (Hook Rate, Hold Rate, CTR/Conversion, Engagement, Reach, Saves/Shares). LLM enrichment over rule-based findings. Output schema: `Diagnosis` with `findings`, `top_performers`, `bottom_performers`. Monday 06:00 cron.
-- **Creative Orders agent** that turns the diagnosis into 2-6 concrete tasks for the next cycle. Persisted in Notion + a `creative_orders` table. The Strategy Coordinator should consume `pending_orders` for the next cycle and mark them `applied` once incorporated. (When this is added, restore the `creative_orders` payload threading through `run_strategy_coordinator` → `run_grid_planner`.)
+- **Creative Orders agent** that turns the diagnosis into 2-6 concrete tasks for the next cycle. Persisted in Notion + a `creative_orders` table. El Workflow del próximo ciclo debería consumir `pending_orders` y marcarlos `applied` once incorporated (probablemente como un step nuevo entre `load_context` e `ideator`).
 - **Monthly report draft** generator producing `reports/{slug}/{YYYY-MM}.md` with the Phase 7.1 template. Day 1 of month, 08:00 cron.
 - **Anomaly detection** with hard thresholds (CPL +50%, Reach -30% d/d, CTR -40% vs baseline) plus optional sentiment spike. Hourly cron. Output to a `anomaly_alerts` table and to a human channel.
 - **Feedback-loop metric** endpoint `GET /api/metrics/feedback-loop/{slug}` returning `% of creative_orders applied within ≤15 days`.
@@ -166,8 +188,8 @@ The following capabilities are **not** in the codebase today. Plan accordingly �
 - **Notion webhooks** for reacting to human approvals in real time (today it's pull-by-cron).
 - **Slides / Canva** rendering of the monthly report.
 
-### Platforms beyond Meta
-- The prompts already speak six platforms; the gate is the Meta-only validator (`ALLOWED_PLATFORMS` in `app/schemas/client.py`) and the absence of HTTP services for the others. To enable a new platform: widen the validator, add a service under `app/services/{platform}/`, and update `PLATFORM_LIMITS` if needed.
+### Plataformas más allá de Meta
+- El `Platform` literal admite las seis plataformas y `format_mix` del plan acepta cualquiera. El gate restante para activar publicación/extracción contra una nueva plataforma es la falta de cliente HTTP en `app/services/{platform}/`. Para que el Grid Planner empiece a calendarizarla: crear un plan que la incluya en su `format_mix` desde `/service-plans/new`.
 
 ### Platform / operations
 - **Unit tests** for `validators/` and `knowledge/` parsers. The hard-rule validators are the natural starting point.
@@ -182,12 +204,12 @@ The following capabilities are **not** in the codebase today. Plan accordingly �
 
 Use this as the source of truth when in doubt — the older `docs/01-` through `docs/07-` files describe a larger system that no longer matches the code:
 
-- **Meta-only at the client boundary.** `active_platforms` validates against `{instagram, facebook}` at creation. Anything else is rejected with HTTP 422 (`Value error, active_platforms solo acepta ['facebook', 'instagram']`).
-- **Live SQLite tables:** `clients`, `okrs`, `content_cycles`, `agent_runs`, `content_pieces`, `agent_messages`. No `platform_metrics`, no `creative_orders`, no `anomaly_alerts`.
+- **`ServicePlan` is the contract that dictates platforms + formats.** `clients.service_plan_id` is NOT NULL; `clients.active_platforms` and `clients.pillars` were dropped in the migration `a1b2c3d4e5f6`. Plataformas y formatos provienen de `service_plans.format_mix` (`{platform: {format: count}}`). El concepto de pilar como distribución estratégica por cliente se reintroducirá como `cycle_focus` (input por ciclo), todavía no implementado.
+- **Live SQLite tables (nuestras):** `clients`, `service_plans`, `okrs`, `content_cycles`, `content_pieces`, `agent_runs`, `brand_vaults`, `brand_vault_versions`, `brand_vault_edits`, `prompts`, `prompt_versions`, `app_settings`. **Agno-managed (en el mismo file):** `agno_sessions`, `agno_schema_versions`. Las tablas `agent_messages` y `run_steps` (tracing hand-rolled) se removieron — el detalle por step ahora vive en las tablas de Agno. No `platform_metrics`, no `creative_orders`, no `anomaly_alerts`.
 - **External services in `app/services/`:** only `notion/`. No Meta, Google Ads, GA4, or Slack clients exist in the codebase.
-- **Notifications:** no human channel. `structlog` events to stdout, `agent_runs` rows, and `agent_messages` rows are the execution record.
-- **Prompts:** three files under `prompts/content/`. No `prompts/reporting/`.
-- **Routes:** `/health`, `/health/detailed`, `/api/clients/*`, `/api/triggers/generate-cycle/{slug}`, plus the UI: `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/pieces/{id}` (+ `POST /pieces/{id}/approve-override` and `/edit`), `/runs/{id}/timeline`, `POST /clients/{slug}/generate`, `GET /api/runs/{run_id}/status`.
+- **Notifications:** no human channel. `structlog` events to stdout, `agent_runs` rows, y las tablas Agno (`agno_sessions`) son el registro de ejecución.
+- **Prompts:** four files under `prompts/content/` (`context_analyst.md`, `ideator.md`, `calendarizer.md`, `copy_generator.md`). No `prompts/reporting/`.
+- **Routes:** `/health`, `/health/detailed`, `/api/clients/*`, `/api/triggers/generate-cycle/{slug}`, plus the UI: `/`, `/clients/{slug}`, `/clients/{slug}/cycles/{id}`, `/clients/{slug}/runs`, `/pieces/{id}` (+ `POST /pieces/{id}/approve-override` and `/edit`), `POST /clients/{slug}/generate`, `GET /api/runs/{run_id}/status`, `/service-plans` (lista + CRUD). Removida `/runs/{id}/timeline` (el detalle del step tree vive ahora en las tablas Agno; la próxima iteración de UI lo expone desde ahí).
 - **Cron:** one job (`biweekly_cycle_generation`). No daily/hourly/weekly/monthly jobs.
 - **No `tests/` directory and no `pytest` deps.** Verification is mypy + ruff + curl + logs.
 - **No `reports/` directory.** Monthly report generation is roadmap, not implementation.
@@ -197,20 +219,20 @@ Use this as the source of truth when in doubt — the older `docs/01-` through `
 
 ## Knowledge base — `brain/`
 
-This project has a structured wiki at `brain/`. It contains session notes from past work and component documentation (with known quirks of each subsystem).
+This project has a structured wiki at `brain/`. **It captures the current state of the project** — subsystems, their public API, dependencies, and known quirks. History (chronology, who-did-what) lives in `git log` and the issue tracker, not here.
 
 **Before starting any non-trivial work on this codebase:**
 
 1. Read `brain/CLAUDE.md` for the brain's schema and rules.
 2. Read `brain/index.md` to see what's already documented.
-3. For any component being modified, read `brain/components/<n>.md` if it exists — pay special attention to the **Quirks** section.
+3. For any component being modified, read `brain/components/<name>.md` if it exists — pay special attention to the **Quirks** section.
 
 **Slash command:** `/brain` operates the brain.
 
 | Subcommand | Use it to |
 |---|---|
-| `/brain query <q>` | Read the brain — answer a question with citations from the wiki and the repo |
-| `/brain ingest` | Update the brain after a session — capture what was done and the lessons learned |
+| `/brain query <input>` | Read the brain — answer a question (input contains `?` or starts with an interrogative) or get a briefing for upcoming work on an area/feature (any other input). Briefing combines components + recent git activity. |
+| `/brain ingest` | Update components based on recent work — Quirks, Purpose refresh, `last_verified` bump. Does not create new files. |
 | `/brain document <subsystem>` | Build a component node for a single subsystem |
 | `/brain explore [--docs <path>]` | Read-only repo scan listing subsystem candidates |
 

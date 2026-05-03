@@ -11,7 +11,7 @@
 <header class="grid">
   <hgroup>
     <h1>Clientes</h1>
-    <p class="muted">Plataformas permitidas: {{ allowed_platforms | join(", ") }}.</p>
+    <p class="muted">Cada cliente tiene un <a href="/service-plans">Service Plan</a> asignado que dicta plataformas y formato.</p>
   </hgroup>
   <div style="text-align: right;">
     <a role="button" href="/clients/new">+ Nuevo cliente</a>
@@ -24,7 +24,7 @@
     <tr>
       <th scope="col">Slug</th>
       <th scope="col">Nombre</th>
-      <th scope="col">Plataformas</th>
+      <th scope="col">Plan</th>
       <th scope="col">Cycles</th>
       <th scope="col">Estado</th>
       <th scope="col">Acciones</th>
@@ -35,7 +35,7 @@
     <tr>
       <td><code>{{ row.client.slug }}</code></td>
       <td><a href="/clients/{{ row.client.slug }}">{{ row.client.name }}</a></td>
-      <td>{{ row.client.active_platforms | join(", ") if row.client.active_platforms else "—" }}</td>
+      <td>{% if row.client.service_plan %}<code>{{ row.client.service_plan.slug }}</code>{% else %}—{% endif %}</td>
       <td>{{ row.cycles_count }}</td>
       <td>
         {% if row.client.is_active %}

@@ -13,14 +13,15 @@
 </nav>
 
 <article id="piece-{{ piece.id }}">
-  <header>
+  <hgroup>
     <h1>{{ piece.theme }}</h1>
-    <p>
-      {% with status=piece.status %}{% include "_components/status_badge.html" %}{% endwith %}
-      · {{ piece.platform }} · {{ piece.format }} · {{ piece.pillar }} · {{ piece.date }}
+    <p class="muted">
+      {% if current_client and cycle %}Cycle <a href="/clients/{{ current_client.slug }}/cycles/{{ cycle.id }}">#{{ cycle.id }}</a> · {% endif %}
+      {{ piece.platform }} · {{ piece.pillar }} · {{ piece.format }} · {{ piece.date }} ·
+      {% with kind='piece', status=piece.status %}{% include "_components/status_badge.html" %}{% endwith %}
     </p>
     {% if piece.title %}<p><small><code>{{ piece.title }}</code></small></p>{% endif %}
-  </header>
+  </hgroup>
 
   {% if piece.violations %}
   <section>

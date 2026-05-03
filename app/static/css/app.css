@@ -26,3 +26,183 @@
 .muted {
   color: var(--pico-muted-color, #6b7280);
 }
+
+/* Badge multi-domain — usado por _components/status_badge.html.
+   Texto siempre visible; el color es canal redundante (a11y). */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8em;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  background: var(--pico-color-zinc-100, #f4f4f5);
+  color: var(--pico-color-zinc-800, #27272a);
+}
+
+.badge-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.badge-success {
+  background: var(--pico-color-green-100, #d1fae5);
+  color: var(--pico-color-green-700, #065f46);
+  border-color: var(--pico-color-green-300, #6ee7b7);
+}
+
+.badge-warning {
+  background: var(--pico-color-amber-100, #fef3c7);
+  color: var(--pico-color-amber-700, #92400e);
+  border-color: var(--pico-color-amber-300, #fcd34d);
+}
+
+.badge-error {
+  background: var(--pico-color-red-100, #fee2e2);
+  color: var(--pico-color-red-700, #b91c1c);
+  border-color: var(--pico-color-red-300, #fca5a5);
+}
+
+.badge-info {
+  background: var(--pico-color-blue-100, #dbeafe);
+  color: var(--pico-color-blue-700, #1d4ed8);
+  border-color: var(--pico-color-blue-300, #93c5fd);
+}
+
+.badge-gray {
+  background: var(--pico-color-zinc-100, #f4f4f5);
+  color: var(--pico-color-zinc-700, #3f3f46);
+  border-color: var(--pico-color-zinc-300, #d4d4d8);
+}
+
+/* System status panel: 3 indicadores en fila con label + badge. */
+.system-status-panel {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 6px;
+  background: var(--pico-card-background-color, #fafafa);
+}
+
+.system-status-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.system-status-indicator-label {
+  font-size: 0.75em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pico-muted-color, #6b7280);
+  font-weight: 600;
+}
+
+.system-status-indicator-detail {
+  font-size: 0.8em;
+  color: var(--pico-muted-color, #6b7280);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .system-status-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ─── Trace Tree ──────────────────────────────────────────────────── */
+
+.trace-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--pico-card-background-color, #fafafa);
+  border: 1px solid var(--pico-muted-border-color, #e4e4e7);
+  border-radius: 6px;
+  font-size: 0.85em;
+}
+
+.trace-count { color: var(--pico-muted-color, #6b7280); }
+.trace-count--running { color: var(--pico-color-blue-600, #2563eb); font-weight: 600; }
+.trace-count--pending { color: var(--pico-muted-color, #6b7280); font-style: italic; }
+
+.tree-node {
+  margin: 0;
+  border: none;
+  border-left: 2px solid var(--pico-muted-border-color, #e4e4e7);
+  padding-left: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.tree-node--workflow { border-left-color: var(--pico-color-blue-400, #60a5fa); }
+.tree-node--agent    { border-left-color: var(--pico-color-green-400, #4ade80); }
+.tree-node--loop_iter { border-left-color: var(--pico-color-purple-400, #c084fc); }
+.tree-node--retry    { border-left-color: var(--pico-color-amber-400, #fbbf24); }
+.tree-node--validator { border-left-color: var(--pico-color-zinc-300, #d4d4d8); }
+
+.tree-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  list-style: none;
+  cursor: pointer;
+  padding: 0.2rem 0;
+  font-size: 0.9em;
+}
+
+.tree-summary::before { display: none; }
+.tree-summary::marker { display: none; }
+
+.tree-glyph { font-size: 0.9em; color: var(--pico-muted-color, #6b7280); flex-shrink: 0; }
+.tree-status { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.05em;
+               color: var(--pico-muted-color, #6b7280); flex-shrink: 0; }
+.tree-name { font-weight: 600; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.tree-dur { color: var(--pico-muted-color, #6b7280); font-size: 0.8em; }
+.tree-snippet { color: var(--pico-muted-color, #6b7280); font-size: 0.8em;
+                max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tree-body { padding-left: 0.5rem; }
+
+.tree-error {
+  color: var(--pico-color-red-600, #dc2626);
+  font-size: 0.85em;
+  margin: 0.25rem 0;
+}
+
+.tree-violations {
+  font-size: 0.8em;
+  color: var(--pico-color-amber-700, #92400e);
+  margin: 0.25rem 0;
+  padding-left: 1rem;
+}
+
+.tree-children { margin-top: 0.25rem; }
+
+.tree-roots { margin-top: 0.5rem; }
+
+/* Colores de status en summary */
+.tree-node[open] > summary .tree-glyph { opacity: 1; }
+.tree-node--failed   > summary .tree-glyph { color: var(--pico-color-red-500, #ef4444); }
+.tree-node--flagged  > summary .tree-glyph { color: var(--pico-color-amber-500, #f59e0b); }
+.tree-node--success  > summary .tree-glyph { color: var(--pico-color-green-500, #22c55e); }
+.tree-node--running  > summary .tree-glyph { color: var(--pico-color-blue-500, #3b82f6); }
+
+.agent-message { margin-bottom: 0.75rem; }

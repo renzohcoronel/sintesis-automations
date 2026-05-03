@@ -1,69 +1,145 @@
 ---
 type: component
 name: agents-content
-path: app/agents/content
+path: app/agents/content + app/workflows
 confidence: inferred
 last_verified: 2026-05-02
 depends_on: [components/core, components/schemas, components/db, components/validators, components/knowledge, components/tools, components/prompts]
 depended_by: [components/api, components/jobs, components/web]
 owners: []
-tags: [agents, llm, agno, content-generation, audit-trail]
+tags: [agents, llm, agno, workflow, content-generation, audit-trail]
 ---
 
 ## Purpose
 
-Single user-facing pipeline of the system: takes a client's Brand Vault + OKRs + commercial dates + weekly trends and produces the biweekly content grid (15–30 `ContentPiece` rows). Implemented as a procedural orchestrator instead of an Agno `Team` to keep tight control over the per-piece retry-with-feedback loop.
+Single user-facing pipeline of the system: takes a client's Brand Vault + OKRs + plan contratado (`ServicePlan`) + commercial dates + weekly trends + foco de la quincena (texto libre) y produce la grilla calendarizada exacta que el plan exige.
 
-The flow has three steps: Strategy Coordinator (procedural) → Grid Planner (LLM, plans the skeleton) → Copy Generator (LLM, fills copy per piece). Each Copy Generator output is validated by Brand Compliance + Format validators; on violations the Copy Generator is retried with feedback, up to `MAX_RETRIES_PER_PIECE = 2`. Pieces that still violate after retries are routed to `requiere_revision_manual` (Spanish, matches the rest of the schema).
+**Implementación:** un `agno.workflow.Workflow` declarativo en `app/workflows/content_workflow.py` con **cinco agentes Agno** (`Agent`) + executors Python (`StepInput → StepOutput`) y primitivos nativos `Loop` / `Condition`. Reemplaza al ex orquestador procedural `strategy_coordinator.py` y al `RunContext` hand-rolled (junto con sus tablas `run_steps` + `agent_messages`).
 
-Each `Agent.arun()` invocation is persisted as an `AgentMessage` row (system + user + response + tokens + cost) for the timeline UI. Each `ContentPiece` is persisted in its own commit (commit-per-piece) so a mid-run crash leaves the already-generated pieces in DB and the cycle stays in `status="draft"` for inspection. At run close the coordinator aggregates `agent_messages.tokens_in/out/cost_usd` to populate `agent_runs.tokens_used` / `cost_usd`.
+**Premisa de coherencia narrativa**: el copy se produce en un **batch único** (1 LLM call con todas las skeletons + brand vault + brief + cycle_pillars), de modo que la grilla cuenta una historia coherente. Solo las piezas que fallan validación caen al **retry granular per-pieza**, que recibe las siblings ya aprobadas como contexto para preservar la continuidad. Reemplaza al ex Loop per-pieza (que aislaba cada pieza del resto).
+
+**Pipeline:**
+
+```
+load_context (executor)
+  → context_analyst (Agent)        → StrategicBrief
+    → prepare_ideator_input (executor)
+      → ideator (Agent)            → ContentIdeas (≥1.5x pieces_per_cycle)
+        → prepare_calendarizer_input (executor)
+          → calendarizer (Agent)   → CalendarizerOutput (skeletons)
+            → persist_skeleton (executor)
+              → Loop per_piece (max=200, end=all_pieces_processed):
+                  pop_next_piece
+                  Condition plan.includes_copy:
+                    then: Loop copy_retry (max=3, end=no_violations):
+                          prepare_copy_input → copy_generator (Agent) → run_validators
+                    else: apply_naming_only
+                  persist_piece
+              → finalize (executor)
+```
+
+- **Cantidades del plan = mensuales, ciclos = quincenales**: el `load_context` executor llama `monthly_to_biweekly_format_mix(plan.format_mix, cycle_start)` para repartir el mensual en la 1ra mitad (días 1-15, `ceil(monthly/2)`) o la 2da (días 16+, `floor(monthly/2)`). Lo que recibe el calendarizer ya es la matriz quincenal — la `validate_format_distribution` chequea contra esa cantidad reducida. Suma de las dos quincenas = total mensual del plan.
+
+- **Cinco agentes LLM**, uno por prompt, todos `agno.agent.Agent`:
+  - `context_analyst` → `StrategicBrief`. Recibe `cycle_pillars` (input opcional por ciclo).
+  - `ideator` → `ContentIdeas` (≥1.5x). Si `cycle_pillars` viene, usa esa lista como pool.
+  - `calendarizer` → `CalendarizerOutput` (skeletons que respetan format_mix quincenal exacto).
+  - `copy_batch_generator` → `BatchCopyOutput` (NUEVO — todas las piezas en 1 call, con coherencia narrativa). Tiene tool `get_brand_vault_context`.
+  - `copy_generator` → `CopyContent` (modo retry single, recibe siblings clean + violaciones). Tiene tool `get_brand_vault_context`.
+
+- **Pillars como input por ciclo**: el campo `pillar` en `ContentPiece` es free-text (`Pillar` Literal removido). El operador puede pasar `cycle_pillars: list[str]` en el trigger; si está poblado los agentes usan SOLO esos. Si vacío, los agentes infieren del Brand Vault + OKRs. El `naming_parser.build` sanitiza pillars con espacios/símbolos (`"Thought Leadership"` → `THOUGHT-LEADERSHIP`).
+
+- **Batch + retry granular**: `copy_batch_generator` (1 LLM call, todas las skeletons + brand vault + brief) produce `BatchCopyOutput`. `merge_and_validate_batch` (executor) aplica los copies a las skeletons re-pineando los planning fields, valida cada una, separa `clean_pieces` y `retry_queue`. El `Loop retry_failed_pieces` (max=200, end=`retry_queue_empty`) saca de a una pieza fallida, llama `copy_generator` (modo single retry) con siblings clean como contexto + violaciones, re-valida (`MAX_RETRY_ATTEMPTS=2` antes de caer a `manual_review`). El loop está envuelto en un Condition `has_pending_retries` que evita correr 1 iteración fantasma cuando el batch sale limpio.
+- **Persistencia**: Agno usa `SqliteDb` apuntando al mismo `data/app.db` y crea sus tablas `agno_sessions` + `agno_schema_versions` sin colisionar con las nuestras. El detalle del step tree y per-step metrics vive ahí. Nuestro `agent_runs` row sigue como handle público de la UI; lo crea el trigger sincrónicamente y lo cierra `run_workflow_for_run` en `app/api/services/strategy_runner.py` con tokens+cost extraídos de `WorkflowRunOutput.metrics`. El executor `persist_all` hace commit-per-piece de `clean_pieces` + `manual_review`.
+- **`telemetry=False`** en el `Workflow` — no se postea a `os-api.agno.com`.
+
+**Snapshot de runtime settings** se resuelve al `build_content_workflow()`: `resolve_runtime_settings(db, agent_name)` por agente con precedencia env-override > SQLite > env-default > constant. Una sola lectura por construcción del Workflow (5 agentes = 5 lecturas); los retries dentro del Loop reusan los mismos agents. El snapshot resumido (`service_plan_slug`, `includes_copy`, `resolved_at`) se persiste en `agent_run.metadata_json["model_snapshot"]` desde el `load_context` executor.
+
+**Brand Vault desde DB**: `load_brand_rules(db, client_id, client_slug)` lee la tabla `brand_vaults` (Fase 2 — source-of-truth). El `load_context` executor lo invoca **una sola vez** y lo deja en `session_state["brand_rules"]` (serializado vía `dataclasses.asdict`). Las ediciones del Brand Vault durante un run en curso afectan al próximo run, no al actual.
+
+**Validators defensivos**: si el `copy_batch_generator` o el `copy_generator` retry devuelven payloads no parseables (p.ej. error 401 devuelto como string), los executors `merge_and_validate_batch` / `merge_and_validate_single` los tratan como violación máxima — no levantan excepción, dejan que el Loop de retry absorba.
 
 ## Public API
 
-- `run_strategy_coordinator(db, client_id, *, agent_run_id, cycle_start=None, cycle_end=None, weekly_trends=None, commercial_dates=None) -> CycleOutput` — `app/agents/content/strategy_coordinator.py`. **`agent_run_id` is now keyword-only and required**: the caller (cron, JSON trigger, UI trigger) creates the row first via `create_agent_run_for_strategy` (`app/api/services/strategy_runner.py`). Default cycle window is `[today, today+14d]`.
-- `run_grid_planner(client_slug, cycle_start, cycle_end, active_platforms, pillar_distribution, okrs, commercial_dates, weekly_trends) -> tuple[list[ContentPiece], list[str], AgentTrace]` — `app/agents/content/grid_planner.py`. Now returns 3-tuple: the skeleton, a list of soft issues, and an `AgentTrace` envelope the coordinator persists as `AgentMessage`.
-- `run_copy_generator(piece, client_slug, feedback_from_validators=None) -> tuple[ContentPiece, AgentTrace]` — `app/agents/content/copy_generator.py`. Now returns 2-tuple. The output is forced to keep the original `date`, `platform`, `pillar`, `format`, `theme` (planning fields can't be overwritten by the LLM).
-- `build_grid_planner() -> Agent`, `build_copy_generator() -> Agent` — Agno agent factories.
-- `build_trace(*, agent_name, system, user, response, parsed) -> AgentTrace` — defined in `grid_planner.py`, also used by `copy_generator.py`. Defensively reads `RunOutput.metrics.{input_tokens, output_tokens, cost}`; treats missing/None values as `None` (Agno omits metrics on streaming/partial errors — issues #3161 / #2310).
-- `app/agents/base.py`: `model_for(agent_name)`, `session_id_for(...)`, `base_agent_kwargs(...)`. `model_for` honors per-agent overrides via `AGENT_MODEL_{AGENT_NAME}` env var, defaulting to `DEFAULT_MODEL` (`claude-opus-4-7`).
+- `build_content_workflow() -> Workflow` — `app/workflows/content_workflow.py`. Construye el Workflow con un snapshot fresco de settings por agente (4 lecturas a `resolve_runtime_settings`).
+- `run_workflow_for_run(*, agent_run_id, client_id, weekly_trends=None, commercial_dates=None, cycle_focus="") -> None` — `app/api/services/strategy_runner.py`. Pensado para BackgroundTask: invoca `await workflow.arun(input=..., session_id=...)`, mapea `WorkflowRunOutput.metrics` al `agent_run` row, marca status `success`/`failed`. Abre su propia `SessionLocal()`.
+- `create_agent_run_for_strategy(db, *, client_id, client_slug, weekly_trends=None) -> AgentRun` — crea el row con `status='running'` antes del background task. El `agent_name` se mantiene `strategy_coordinator` para no romper queries de UI que filtran por nombre (renombrarlo es trabajo de UI nueva).
+- `build_context_analyst(*, api_key, model_override) -> Agent` — `app/agents/content/context_analyst.py`.
+- `build_ideator(*, api_key, model_override) -> Agent` — `app/agents/content/ideator.py`.
+- `build_calendarizer(*, api_key, model_override) -> Agent` + helpers `validate_format_distribution`, `validate_dates_in_range` — `app/agents/content/calendarizer.py`.
+- `build_copy_generator(*, api_key, model_override) -> Agent` — `app/agents/content/copy_generator.py`. El único agente con tools (`get_brand_vault_context`).
+- Executors en `app/workflows/executors.py`: `load_context`, `prepare_ideator_input`, `prepare_calendarizer_input`, `persist_skeleton`, `pop_next_piece`, `prepare_copy_input`, `run_validators`, `apply_naming_only`, `persist_piece`, `finalize`. Plus el evaluator `plan_includes_copy` (lee `session_state["includes_copy"]`) y los end_condition `all_pieces_processed`, `no_violations`.
+- `app/agents/base.py`:
+  - `resolve_runtime_settings(db, agent_name) -> tuple[str, str]` — `(api_key, model_id)` con precedencia env > SQLite > env-default > constant. Asimetría empty-string entre key y modelo (ver Quirk).
+  - `model_for(agent_name, *, api_key, model_override) -> Claude` — kwargs requeridos.
+  - `base_agent_kwargs(agent_name, description, instructions, *, api_key, model_override, output_schema=None) -> dict[str, Any]`.
 
 ## Dependencies
 
-- **Internal**: `app.core.{logging, prompts, constants}`, `app.schemas.{content_piece, agent_trace}`, `app.db.{models.ContentCycle, repositories.{agent_run_repo, agent_message_repo, content_piece_repo, client_repo}}`, `app.knowledge.brand_vault_parser` (loads `BrandRules` from `brand_vaults/{slug}.md`), `app.validators.{brand_compliance, format_validator, naming_parser}`, `app.tools.brand_vault_tools` (Copy Generator's only LLM tool: `get_brand_vault_context`).
-- **External**: `agno.agent.Agent`, `agno.models.anthropic.Claude`, `pydantic`, `sqlalchemy.orm.Session`.
-- **Infra**: SQLite via SQLAlchemy (writes one `ContentCycle` row + N `ContentPiece` rows + M `AgentMessage` rows; updates the pre-existing `AgentRun` row); reads `brand_vaults/{slug}.md` from the filesystem.
+- **Internal**: `app.config.settings`, `app.core.{logging, prompts, constants}`, `app.schemas.{content_piece, strategic_brief, service_plan}`, `app.db.{models.ContentCycle, repositories.{agent_run_repo, client_repo, content_piece_repo, app_settings_repo}}`, `app.knowledge.{brand_vault_loader, brand_vault_parser}`, `app.validators.{brand_compliance, format_validator, naming_parser, rules_hash}`, `app.tools.brand_vault_tools` (Copy Generator's only LLM tool: `get_brand_vault_context`).
+- **External**: `agno.agent.Agent`, `agno.models.anthropic.Claude`, `agno.workflow.{Workflow, Step, Loop, Condition}`, `agno.db.sqlite.SqliteDb`, `agno.run.RunContext`, `agno.workflow.types.{StepInput, StepOutput}`, `pydantic`, `sqlalchemy.orm.Session`.
+- **Infra**: SQLite via SQLAlchemy (writes one `ContentCycle` row + N `ContentPiece` rows + 1 `AgentRun` row). Agno también escribe a `agno_sessions`/`agno_schema_versions` en el mismo file. LanceDB via Brand Vault retrieval.
 
 ## Quirks
 
 ### caller-creates-the-agent-run
 
-**Symptom:** Calling `run_strategy_coordinator(db, client_id)` without `agent_run_id` is a `TypeError`.
-**Root cause:** Three callers (cron, JSON trigger, UI trigger) need the `agent_run.id` synchronously — the UI in particular returns it to the client for polling. Creating the row inside the coordinator made the response race the first poll. The refactor inverted the dependency: the caller creates the row, the coordinator updates it.
-**Workaround:** Use `create_agent_run_for_strategy(db, client_id=..., client_slug=..., weekly_trends=...)` before the call. It hashes the input and inserts the row with `status="running"`.
-**Prevention:** Any new entry point to the coordinator (e.g. a future webhook handler) must use the helper. Don't reintroduce a "convenience" overload that creates the row inline.
-**Source:** `app/api/services/strategy_runner.py`, `app/agents/content/strategy_coordinator.py:run_strategy_coordinator`, commit `4e35d16`.
+**Symptom:** Calling `run_workflow_for_run(...)` without `agent_run_id` is a `TypeError`.
+**Root cause:** Tres callers (cron, JSON trigger, UI trigger) necesitan el `agent_run.id` sincrónicamente — la UI en particular lo devuelve al cliente para polling. Crear el row dentro del workflow hacía que el response corriera carrera con el primer poll. La inversion: el caller crea el row, el workflow (en su `load_context` step) lo actualiza con `cycle_id` y `model_snapshot`.
+**Workaround:** Usar `create_agent_run_for_strategy(db, client_id=..., client_slug=..., weekly_trends=...)` antes del `run_workflow_for_run(...)` o el BackgroundTask.
+**Prevention:** Cualquier entry-point nuevo (webhook, manual rerun, etc.) debe pasar por el helper. No reintroducir overload "convenience" que cree el row inline.
+**Source:** `app/api/services/strategy_runner.py`, `app/workflows/content_workflow.py`, `app/workflows/executors.py:load_context`.
 
 ### commit-per-piece-leaves-cycle-in-draft
 
-**Symptom:** A `ContentCycle` row exists but its `status="draft"` and only some pieces are present after a coordinator crash.
-**Root cause:** Each `ContentPiece` is persisted in its own commit by `content_piece_repo.create` (called inside `run_strategy_coordinator`'s loop). On exception we `agent_run_repo.mark_failed` but we don't roll back the cycle or the already-written pieces — that's deliberate: partial-write is preferred over losing all pieces, since the human can salvage from the UI.
-**Workaround:** When inspecting a "stuck" cycle, look at the latest `agent_runs` row for the same client to see why it failed (`error_message` column) and review the partially-persisted pieces in `/clients/{slug}/cycles/{id}`.
-**Prevention:** If the desired semantics ever shift to "all-or-nothing", wrap the loop in a single transaction — but that gives up the audit/HITL benefit.
-**Source:** `app/agents/content/strategy_coordinator.py`, commit `4e35d16`.
+**Symptom:** Una `ContentCycle` row existe con `status="draft"` y solo algunas piezas presentes después de un crash mid-run.
+**Root cause:** El executor `persist_piece` commitea cada pieza en su propio `SessionLocal()`. Si el workflow crashea, las piezas ya escritas quedan; el cycle no se rollbackea. Es deliberado — partial-write se prefiere a perder todo, el operador puede salvarlo desde la UI.
+**Workaround:** Inspeccionar el último `agent_run` row del cliente (`error_message`) y revisar las piezas parciales en `/clients/{slug}/cycles/{id}`.
+**Prevention:** Si la semántica deseada cambia a "all-or-nothing", envolver el `per_piece` Loop en una transacción única — pero eso pierde el beneficio HITL.
+**Source:** `app/workflows/executors.py:persist_piece`.
 
-### agent-trace-as-canonical-envelope
+### runtime-settings-snapshot-resolved-once-at-workflow-build
 
-**Symptom:** Adding a new agent step would otherwise need ad-hoc logging code to surface in the timeline UI.
-**Root cause:** `AgentTrace` (`app/schemas/agent_trace.py`) is the single source of truth for "what did the agent receive and emit". Every agent function returns one; `_persist_trace` in the coordinator turns it into an `AgentMessage` row.
-**Workaround:** N/A — this is the pattern, not a bug. New agent functions should follow the `(parsed_output, AgentTrace)` return shape.
-**Prevention:** Avoid copying the metrics-extraction code. Reuse `build_trace(...)` from `app/agents/content/grid_planner.py` for consistent defensive handling of `RunOutput.metrics`.
-**Source:** `app/schemas/agent_trace.py`, `app/agents/content/grid_planner.py:build_trace`, `app/agents/content/strategy_coordinator.py:_persist_trace`.
+**Symptom:** Cambiar la API key o el modelo en `/settings` mid-run afecta al run en curso. O al revés: cambios en `app_settings` durante un run no se ven hasta el próximo trigger.
+**Root cause:** Si cada `build_*` o cada retry resolvía settings independientemente, dos llamadas dentro del mismo run podían ver valores distintos. Eso rompe la auditabilidad: `agent_run.metadata_json["model_snapshot"]` no podría ser una tupla coherente.
+**Workaround:** `build_content_workflow()` llama `resolve_runtime_settings(db, agent_name)` UNA vez por agente al construir el Workflow, guarda los valores en variables locales, los pasa como kwargs a `build_<agent>(api_key=..., model_override=...)`. El BackgroundTask llama `build_content_workflow()` UNA vez al inicio del run; los retries del `copy_retry` Loop reusan el mismo agent (mismo modelo + misma key).
+**Prevention:** Cualquier nuevo agente del pipeline debe seguir el patrón: factory `build_<agent>(*, api_key, model_override)` con kwargs requeridos para que mypy atrape olvidos. NO leer env/DB dentro de los executors o agents — el snapshot se hace upstream y se propaga.
+**Source:** `app/agents/base.py:resolve_runtime_settings`, `app/workflows/content_workflow.py:build_content_workflow`.
+
+### app-settings-empty-string-asymmetric-by-key
+
+**Symptom:** Operador hace explicit-clear de la API key en `/settings` (campo vacío + `confirm_clear=1`); el row queda con `value=""`. Espera auth error claro pero el sistema sigue corriendo con la key del `.env`. O al revés: setea `default_model=""` esperando que vuelva al default y nunca pasa porque "el sistema respeta el empty".
+**Root cause:** Una key vacía debe respetar la intent del operador. Un modelo vacío no tiene semántica útil. Comportamiento **asimétrico** entre los dos campos.
+**Workaround:** `resolve_runtime_settings` implementa la asimetría: para `api_key` usa `is not None` (row con `value=""` se respeta, NO cae al env); para `model_id` usa truthy check (`""` es falsy → cae al fallback). Documentado in-line.
+**Prevention:** Si se agregan más settings KV editables desde la UI, decidir explícitamente cuál es el comportamiento del empty.
+**Source:** `app/agents/base.py:resolve_runtime_settings`.
+
+### model-for-kwargs-required-as-snapshot-tripwire
+
+**Symptom:** Un nuevo agente o un nuevo call site invoca `model_for(agent_name)` sin `api_key`/`model_override` y mypy revienta. Sin esto, el call site silently usaría defaults o re-leería env.
+**Root cause:** Decisión consciente: `model_for(agent_name, *, api_key, model_override) -> Claude` y `base_agent_kwargs(..., *, api_key, model_override, ...)` exigen los dos kwargs sin default-None. Olvidos del snapshot se vuelven type errors visibles.
+**Workaround:** N/A — esto es el patrón.
+**Prevention:** No agregar `= None` defaults a estos kwargs por "convenience".
+**Source:** `app/agents/base.py:{model_for,base_agent_kwargs}`.
+
+### agno-step-executor-runtime-introspection
+
+**Symptom:** mypy se queja de que `Step(executor=fn)` no acepta `Callable[[StepInput, RunContext], StepOutput]` — el type stub de Agno declara solo `Callable[[StepInput], ...]`.
+**Root cause:** Agno (`agno/workflow/step.py:_call_custom_function`) introspecta la signatura del executor en runtime y pasa `run_context=...` y `session_state=...` como kwargs solo si la función los declara. El type stub no captura esa flexibilidad.
+**Workaround:** En `content_workflow.py` envolvemos cada executor con `_exec(fn) = cast(Any, fn)` antes de pasarlo a `Step(executor=...)`. Mantiene mypy strict happy sin romper la signatura ergonómica de los executors.
+**Prevention:** Cualquier executor nuevo debería seguir la firma `(step_input: StepInput, run_context: RunContext) -> StepOutput` y usar `_exec(...)` al wirearlo.
+**Source:** `app/workflows/content_workflow.py:_exec`, `agno/workflow/step.py:_call_custom_function`.
 
 ## Sources
 
-- `app/agents/content/strategy_coordinator.py` — `MAX_RETRIES_PER_PIECE = 2`, kw-only `agent_run_id` parameter, retry-with-feedback loop, commit-per-piece, `_persist_trace`, aggregation at run close
-- `app/agents/content/grid_planner.py` — `GridPlannerOutput.pieces` constrained to `min_length=10, max_length=40`; soft-validators (pillar distribution ±10% tolerance, active platforms, dates in range); `build_trace` helper
-- `app/agents/content/copy_generator.py` — planning fields (`date`, `platform`, `pillar`, `format`, `theme`) overwritten back from input piece after LLM call; returns `(piece, AgentTrace)`
-- `app/agents/base.py` — `AGENT_MODEL_{NAME}` env override hook
-- `app/schemas/agent_trace.py` — `AgentTrace` Pydantic envelope with `to_message_content()` serializer
-- Commit `4e35d16` — refactor introducing all of the above
+- `app/workflows/content_workflow.py` — Workflow Agno declarativo: 4 agentes + executors + Loop/Condition + `SqliteDb` + `telemetry=False`
+- `app/workflows/executors.py` — funciones Python para los pasos no-LLM (`load_context`, `prepare_*`, `persist_*`, `run_validators`, etc.)
+- `app/agents/content/context_analyst.py` — Agno Agent factory; `output_schema=StrategicBrief`
+- `app/agents/content/ideator.py` — Agno Agent factory; `output_schema=ContentIdeas`
+- `app/agents/content/calendarizer.py` — Agno Agent factory; `output_schema=CalendarizerOutput`; helpers `validate_format_distribution`, `validate_dates_in_range`
+- `app/agents/content/copy_generator.py` — Agno Agent factory con tool `get_brand_vault_context`; output `ContentPiece`
+- `app/agents/base.py` — `resolve_runtime_settings`, `model_for`, `base_agent_kwargs` con kwargs requeridos
+- `app/api/services/strategy_runner.py` — `create_agent_run_for_strategy` + `run_workflow_for_run` (BackgroundTask entry)
+- `app/schemas/strategic_brief.py` — `StrategicBrief`, `ContentIdea`, `ContentIdeas` (schemas intermedios; no se persisten en SQLite)
+- `prompts/content/{context_analyst,ideator,calendarizer,copy_generator}.md` — instrucciones por agente
+- `app/db/repositories/agent_run_repo.py:set_model_snapshot` — escribe `metadata_json["model_snapshot"]` desde el `load_context` step

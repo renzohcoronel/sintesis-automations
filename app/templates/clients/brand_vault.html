@@ -25,11 +25,7 @@
 <article>
   <header>
     <strong>Última edición:</strong>
-    {% if latest.indexing_status == "ready" %}<mark class="success">indexado</mark>
-    {% elif latest.indexing_status == "indexing" %}<mark class="warning">indexando…</mark>
-    {% elif latest.indexing_status == "failed" %}<mark class="error">falló</mark>
-    {% else %}<mark>{{ latest.indexing_status }}</mark>
-    {% endif %}
+    {% with kind='indexing', status=latest.indexing_status %}{% include "_components/status_badge.html" %}{% endwith %}
     · {{ latest.edited_at.strftime("%Y-%m-%d %H:%M:%S") }}
     · {{ "%.1f" | format(latest.content_size_bytes / 1024) }} KB
     {% if latest.chunks_indexed is not none %}· {{ latest.chunks_indexed }} chunks{% endif %}
@@ -72,13 +68,7 @@
       {% for edit in history %}
       <tr>
         <td>{{ edit.edited_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
-        <td>
-          {% if edit.indexing_status == "ready" %}<mark class="success">ready</mark>
-          {% elif edit.indexing_status == "indexing" %}<mark class="warning">indexing</mark>
-          {% elif edit.indexing_status == "failed" %}<mark class="error">failed</mark>
-          {% else %}<mark>{{ edit.indexing_status }}</mark>
-          {% endif %}
-        </td>
+        <td>{% with kind='indexing', status=edit.indexing_status %}{% include "_components/status_badge.html" %}{% endwith %}</td>
         <td>{{ "%.1f" | format(edit.content_size_bytes / 1024) }} KB</td>
         <td>{{ edit.chunks_indexed if edit.chunks_indexed is not none else "—" }}</td>
         <td><code>{{ edit.content_hash[:12] }}…</code></td>

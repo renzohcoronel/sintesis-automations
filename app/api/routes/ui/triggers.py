@@ -1,5 +1,5 @@
-"""Trigger manual de la UI: dispara la generación de cycle en background y
-expone el endpoint de polling. Sin auth — el bind a 127.0.0.1 es la defensa."""
+"""Trigger manual de la UI: dispara el Workflow Agno en background y expone
+el endpoint de polling. Sin auth — el bind a 127.0.0.1 es la defensa."""
 
 from __future__ import annotations
 
@@ -20,16 +20,17 @@ from pydantic import ValidationError
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
-from app.agents.content.strategy_coordinator import run_strategy_coordinator
 from app.api.deps import get_db, templates
-from app.api.services.strategy_runner import create_agent_run_for_strategy
+from app.api.services.strategy_runner import (
+    create_agent_run_for_strategy,
+    run_workflow_for_run,
+)
 from app.core.exceptions import ClientNotFoundError
 from app.core.logging import get_logger
 from app.db.models.agent_run import AgentRun
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
-from app.db.repositories import agent_run_repo, client_repo
-from app.db.session import SessionLocal
+from app.db.repositories import client_repo
 from app.schemas.commercial_date import CommercialDate
 from app.schemas.weekly_trend import WeeklyTrend
 
@@ -41,11 +42,6 @@ RUNNING_CUTOFF_MINUTES = 30
 
 
 def _parse_json_list(raw: str, field_name: str, schema: type[Any]) -> list[dict[str, Any]]:
-    """Parsea un textarea JSON como lista de objetos validados contra `schema`.
-
-    Lanza HTTPException 422 con detalle claro: distingue 'JSON inválido' vs
-    'shape incorrecta'.
-    """
     cleaned = (raw or "").strip()
     if not cleaned:
         return []
@@ -103,35 +99,54 @@ def _has_active_run(db: Session, client_id: int) -> bool:
     return db.execute(stmt).first() is not None
 
 
-async def _run_strategy_in_background(
+async def _run_workflow_in_background(
     *,
     run_id: int,
     client_id: int,
     weekly_trends: list[dict[str, Any]],
     commercial_dates: list[dict[str, Any]],
+    cycle_focus: str,
+    cycle_pillars: list[str],
 ) -> None:
-    """Background entry point. Abre su propia sesión y la cierra en finally."""
-    db_bg = SessionLocal()
+    """BackgroundTask entry: el `mark_failed` defensivo ya lo hace el runner."""
     try:
-        await run_strategy_coordinator(
-            db_bg,
-            client_id,
+        await run_workflow_for_run(
             agent_run_id=run_id,
+            client_id=client_id,
             weekly_trends=weekly_trends,
             commercial_dates=commercial_dates,
+            cycle_focus=cycle_focus,
+            cycle_pillars=cycle_pillars,
         )
     except Exception as exc:  # noqa: BLE001
         logger.error(
-            "background_run_failed",
+            "background_workflow_failed",
             agent_run_id=run_id,
             client_id=client_id,
             error=str(exc),
         )
-        # Defensa en profundidad: si el coordinator no marcó el run como
-        # failed (raise antes de su except), lo hacemos acá.
-        agent_run_repo.mark_failed(db_bg, run_id, str(exc))
-    finally:
-        db_bg.close()
+
+
+def _parse_cycle_pillars(raw: str) -> list[str]:
+    """Acepta lista de pillars como CSV o JSON array. Cada item se trimea."""
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return []
+    if cleaned.startswith("["):
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"cycle_pillars: JSON inválido ({exc.msg})",
+            ) from exc
+        if not isinstance(parsed, list):
+            raise HTTPException(
+                status_code=422,
+                detail="cycle_pillars: debe ser una lista",
+            )
+        return [str(p).strip() for p in parsed if str(p).strip()]
+    return [p.strip() for p in cleaned.split(",") if p.strip()]
 
 
 @router.post("/clients/{client_slug}/generate", response_class=HTMLResponse)
@@ -141,6 +156,8 @@ def trigger_generate_ui(
     background_tasks: BackgroundTasks,
     weekly_trends_json: str = Form(""),
     commercial_dates_json: str = Form(""),
+    cycle_focus: str = Form(""),
+    cycle_pillars: str = Form(""),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     client = client_repo.get_by_slug(db, client_slug)
@@ -149,11 +166,12 @@ def trigger_generate_ui(
 
     weekly_trends = _parse_weekly_trends_json(weekly_trends_json)
     commercial_dates = _parse_commercial_dates_json(commercial_dates_json)
+    pillars = _parse_cycle_pillars(cycle_pillars)
 
     if _has_active_run(db, client.id):
         raise HTTPException(
             status_code=409,
-            detail="Hay un run en curso para este cliente (≤30 min). Esperá o revisá el timeline.",
+            detail="Hay un run en curso para este cliente (≤30 min). Esperá o revisá los runs.",
         )
 
     run = create_agent_run_for_strategy(
@@ -163,11 +181,13 @@ def trigger_generate_ui(
         weekly_trends=weekly_trends,
     )
     background_tasks.add_task(
-        _run_strategy_in_background,
+        _run_workflow_in_background,
         run_id=run.id,
         client_id=client.id,
         weekly_trends=weekly_trends,
         commercial_dates=commercial_dates,
+        cycle_focus=cycle_focus.strip(),
+        cycle_pillars=pillars,
     )
     logger.info(
         "ui_trigger_dispatched",
@@ -175,6 +195,8 @@ def trigger_generate_ui(
         client_slug=client.slug,
         weekly_trends_count=len(weekly_trends),
         commercial_dates_count=len(commercial_dates),
+        cycle_focus_present=bool(cycle_focus.strip()),
+        cycle_pillars_count=len(pillars),
     )
 
     return templates.TemplateResponse(
@@ -198,8 +220,6 @@ def run_status(
     run = db.get(AgentRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail=f"Run {run_id} no encontrado")
-    # Defense-in-depth IDOR: si el caller pasa slug, validar que matchea
-    # el cliente del run. La UI siempre lo pasa.
     if slug is not None:
         client = client_repo.get_by_id(db, run.client_id) if run.client_id else None
         if client is None or client.slug != slug:
@@ -211,9 +231,6 @@ def run_status(
 
     elapsed = int((datetime.utcnow() - run.started_at).total_seconds())
 
-    # cycle_id: preferí el persistido en metadata_json (set por el coordinator
-    # apenas crea el cycle). Fallback al heurístico 'último cycle del cliente'
-    # solo cuando run terminó success y el metadata aún no se haya populado.
     cycle_id: int | None = None
     if run.metadata_json:
         cycle_id = run.metadata_json.get("cycle_id")

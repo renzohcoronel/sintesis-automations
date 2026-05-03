@@ -4,7 +4,8 @@ La app expone:
 - /health, /health/detailed
 - /api/clients/*
 - /api/triggers/generate-cycle/{slug}
-- UI administrativa custom en /, /clients/{slug}, /pieces/{id}, /runs/{id}/timeline
+- UI administrativa custom en /, /clients/{slug}, /service-plans/*, /pieces/{id},
+  /runs/{id}/timeline
 y arranca el scheduler con el job quincenal de generación de grilla.
 
 El servidor se bindea SIEMPRE a 127.0.0.1 cuando se invoca como `python -m app.main`.
@@ -20,6 +21,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 
 from app.api.routes import clients, health, triggers
 from app.api.routes.ui import brand_vault as ui_brand_vault
@@ -30,11 +32,14 @@ from app.api.routes.ui import notion_sync as ui_notion_sync
 from app.api.routes.ui import pieces as ui_pieces
 from app.api.routes.ui import prompts as ui_prompts
 from app.api.routes.ui import runs as ui_runs
+from app.api.routes.ui import service_plans as ui_service_plans
+from app.api.routes.ui import settings as ui_settings
 from app.api.routes.ui import triggers as ui_triggers
 from app.config import settings
 from app.core.logging import get_logger, setup_logging
 from app.core.prompts import seed_prompts_if_empty
 from app.jobs.scheduler import setup_scheduler, shutdown_scheduler
+from app.knowledge.brand_vault_loader import seed_brand_vaults_if_empty
 
 setup_logging(settings.LOG_LEVEL)
 logger = get_logger(__name__)
@@ -42,9 +47,34 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    seeded = seed_prompts_if_empty()
-    if seeded:
-        logger.info("prompts_seeded_from_disk", count=seeded)
+    # Tolerar tabla `prompts` ausente: si Alembic no se aplicó todavía,
+    # el seed loggea y continúa en lugar de bloquear el startup.
+    try:
+        seeded = seed_prompts_if_empty()
+    except OperationalError as exc:
+        logger.warning(
+            "prompts_seed_skipped",
+            reason="tabla `prompts` inexistente — corré `alembic upgrade head`",
+            error=str(exc),
+        )
+    else:
+        if seeded:
+            logger.info("prompts_seeded_from_disk", count=seeded)
+
+    # Brand Vault: misma estrategia que prompts. Source-of-truth = SQLite.
+    # Los .md en brand_vaults/ son ficción versionada post-seed.
+    try:
+        seeded_vaults = seed_brand_vaults_if_empty()
+    except OperationalError as exc:
+        logger.warning(
+            "brand_vaults_seed_skipped",
+            reason="tabla `brand_vaults` inexistente — corré `alembic upgrade head`",
+            error=str(exc),
+        )
+    else:
+        if seeded_vaults:
+            logger.info("brand_vaults_seeded_from_disk", count=seeded_vaults)
+
     setup_scheduler()
     try:
         yield
@@ -75,6 +105,8 @@ app.include_router(ui_triggers.router, tags=["ui"])
 app.include_router(ui_brand_vault.router, tags=["ui"])
 app.include_router(ui_prompts.router, tags=["ui"])
 app.include_router(ui_notion_sync.router, tags=["ui"])
+app.include_router(ui_service_plans.router, tags=["ui"])
+app.include_router(ui_settings.router, tags=["ui"])
 
 
 if __name__ == "__main__":

@@ -1,13 +1,15 @@
-"""Endpoints manuales para disparar la generación de grilla quincenal."""
+"""Endpoint manual JSON para disparar la generación de grilla quincenal."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.agents.content.strategy_coordinator import run_strategy_coordinator
 from app.api.deps import get_db
-from app.api.services.strategy_runner import create_agent_run_for_strategy
+from app.api.services.strategy_runner import (
+    create_agent_run_for_strategy,
+    run_workflow_for_run,
+)
 from app.core.exceptions import ClientNotFoundError
 from app.db.repositories import client_repo
 
@@ -24,5 +26,12 @@ async def trigger_generate_cycle(
     run = create_agent_run_for_strategy(
         db, client_id=client.id, client_slug=client.slug, weekly_trends=None
     )
-    output = await run_strategy_coordinator(db, client.id, agent_run_id=run.id)
-    return output.model_dump(mode="json")
+    await run_workflow_for_run(
+        agent_run_id=run.id,
+        client_id=client.id,
+        weekly_trends=None,
+        commercial_dates=None,
+        cycle_focus="",
+        cycle_pillars=None,
+    )
+    return {"agent_run_id": run.id, "status": "triggered"}

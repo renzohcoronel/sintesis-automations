@@ -21,4 +21,14 @@ PLATFORM_LIMITS: dict[str, PlatformLimits] = {
 
 DEFAULT_MODEL = "claude-opus-4-7"
 
-NAMING_CONVENTION_REGEX = r"^\d{8}_[A-Z0-9]+_[A-Z]+_[A-Z]+$"
+# Modelos que la UI ofrece en el dropdown de /settings. Mantener alineado con
+# los IDs reales de Anthropic — Agno los pasa tal cual al SDK.
+SUPPORTED_MODELS: list[str] = [
+    "claude-opus-4-7",
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5-20251001",
+]
+
+# Pillar token admite letras, dígitos y dashes — los pillars son free-text y
+# `naming_parser.build` sanitiza espacios/símbolos a dashes.
+NAMING_CONVENTION_REGEX = r"^\d{8}_[A-Z0-9]+_[A-Z0-9-]+_[A-Z]+$"

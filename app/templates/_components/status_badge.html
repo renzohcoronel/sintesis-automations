@@ -1,20 +1,53 @@
-{# Mapa de PieceStatus a tokens visuales de Pico (data-pico-color). #}
-{% set status_class = {
-  "borrador_ia": "success",
-  "en_revision": "default",
-  "aprobado": "success",
-  "aprobado_con_override": "warning",
-  "programado": "default",
-  "publicado": "success",
-  "requiere_revision_manual": "error",
-}.get(status, "default") %}
-{% set status_label = {
-  "borrador_ia": "Borrador IA",
-  "en_revision": "En revisión",
-  "aprobado": "Aprobado",
-  "aprobado_con_override": "Aprobado (override)",
-  "programado": "Programado",
-  "publicado": "Publicado",
-  "requiere_revision_manual": "Requiere revisión",
-}.get(status, status) %}
-<mark class="status-{{ status_class }}">{{ status_label }}</mark>
+{# Badge multi-domain.
+
+Uso:
+  {% with kind='piece', status=piece.status %}{% include "_components/status_badge.html" %}{% endwith %}
+
+`kind` es REQUERIDO. Vocabularios soportados:
+  - piece    : PieceStatus (borrador_ia, aprobado, aprobado_con_override,
+               requiere_revision_manual, rechazado, en_revision, programado,
+               publicado)
+  - run      : AgentRun.status (running, success, failed, stuck)
+  - cycle    : ContentCycle.status (draft, completed, failed)
+  - indexing : BrandVaultEdit.indexing_status (ready, indexing, failed)
+  - system   : System status panel (ok, warning, unknown)
+
+Texto siempre visible; el color es canal redundante (a11y). Status fuera del
+mapa cae a color `gray` y label igual al status raw.
+#}
+{% set color_maps = {
+    'piece':   {
+        'borrador_ia': 'gray',
+        'en_revision': 'gray',
+        'aprobado': 'success',
+        'aprobado_con_override': 'warning',
+        'requiere_revision_manual': 'warning',
+        'rechazado': 'error',
+        'programado': 'info',
+        'publicado': 'success',
+    },
+    'run':     {'running': 'info', 'success': 'success', 'failed': 'error', 'stuck': 'warning'},
+    'cycle':   {'draft': 'gray', 'completed': 'success', 'failed': 'error'},
+    'indexing':{'ready': 'success', 'indexing': 'info', 'failed': 'error'},
+    'system':  {'ok': 'success', 'warning': 'warning', 'unknown': 'gray'},
+} %}
+{% set label_maps = {
+    'piece':   {
+        'borrador_ia': 'Borrador IA',
+        'en_revision': 'En revisión',
+        'aprobado': 'Aprobado',
+        'aprobado_con_override': 'Aprobado (override)',
+        'requiere_revision_manual': 'Requiere revisión',
+        'rechazado': 'Rechazado',
+        'programado': 'Programado',
+        'publicado': 'Publicado',
+    },
+    'run':     {'running': 'Corriendo', 'success': 'OK', 'failed': 'Falló', 'stuck': 'Stuck'},
+    'cycle':   {'draft': 'Draft', 'completed': 'Completado', 'failed': 'Falló'},
+    'indexing':{'ready': 'Indexado', 'indexing': 'Indexando…', 'failed': 'Falló'},
+    'system':  {'ok': 'OK', 'warning': 'Advertencia', 'unknown': 'Desconocido'},
+} %}
+{# `kind` requerido: el lookup [kind] revienta con KeyError si se omite — no fallback silencioso. #}
+{% set color = color_maps[kind].get(status, 'gray') %}
+{% set label = label_maps[kind].get(status, status) %}
+<span class="badge badge-{{ color }}"><span class="badge-dot" aria-hidden="true"></span>{{ label }}</span>

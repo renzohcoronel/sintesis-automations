@@ -13,14 +13,14 @@
     <h1>{{ current_client.name }}</h1>
     <p class="muted">
       Slug: <code>{{ current_client.slug }}</code> ·
-      Plataformas: {{ current_client.active_platforms | join(", ") if current_client.active_platforms else "—" }} ·
+      Plan: {% if current_client.service_plan %}<a href="/service-plans/{{ current_client.service_plan.slug }}/edit"><code>{{ current_client.service_plan.slug }}</code></a>{% else %}—{% endif %} ·
       {% if current_client.is_active %}<mark class="success">activo</mark>{% else %}<mark class="muted">inactivo</mark>{% endif %}
     </p>
   </hgroup>
   <div style="text-align: right;">
-    <a role="button" class="secondary" href="/clients/{{ current_client.slug }}/edit">Editar</a>
+    <a role="button" href="/clients/{{ current_client.slug }}/brand-vault">Brand Vault</a>
     <a role="button" class="secondary" href="/clients/{{ current_client.slug }}/runs">Runs</a>
-    <a role="button" class="secondary" href="/clients/{{ current_client.slug }}/brand-vault">Brand Vault</a>
+    <a role="button" class="secondary" href="/clients/{{ current_client.slug }}/edit">Editar</a>
   </div>
 </header>
 
@@ -28,11 +28,7 @@
 <article>
   <header>
     <strong>Último run:</strong>
-    {% if last_run.status == "success" %}<mark class="success">success</mark>
-    {% elif last_run.status == "failed" %}<mark class="error">failed</mark>
-    {% elif last_run.status == "running" %}<mark class="warning">running</mark>
-    {% else %}<mark>{{ last_run.status }}</mark>
-    {% endif %}
+    {% with kind='run', status=last_run.status %}{% include "_components/status_badge.html" %}{% endwith %}
     · #{{ last_run.id }}
     · {{ last_run.started_at.strftime("%Y-%m-%d %H:%M") }}
     {% if last_run.tokens_used %}· {{ last_run.tokens_used }} tokens{% endif %}
@@ -41,7 +37,7 @@
   {% if last_run.error_message %}
   <p class="error"><small>{{ last_run.error_message }}</small></p>
   {% endif %}
-  <a href="/runs/{{ last_run.id }}/timeline">Ver timeline</a>
+  <a href="/clients/{{ current_client.slug }}/runs">Ver runs</a>
 </article>
 {% endif %}
 
@@ -69,7 +65,7 @@
       <tr>
         <td>{{ row.cycle.generated_at.strftime("%Y-%m-%d %H:%M") }}</td>
         <td>{{ row.cycle.cycle_start }} → {{ row.cycle.cycle_end }}</td>
-        <td>{{ row.cycle.status }}</td>
+        <td>{% with kind='cycle', status=row.cycle.status %}{% include "_components/status_badge.html" %}{% endwith %}</td>
         <td>{{ row.total }}</td>
         <td>
           {% if row.manual_review %}<strong>{{ row.manual_review }}</strong>{% else %}0{% endif %}

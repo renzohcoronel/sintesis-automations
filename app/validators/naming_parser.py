@@ -44,6 +44,23 @@ def is_valid(name: str) -> bool:
     return True
 
 
+_NON_TOKEN_CHARS = re.compile(r"[^A-Z0-9-]+")
+_DASH_RUN = re.compile(r"-+")
+
+
+def _sanitize_pillar_token(pillar: str) -> str:
+    """Convierte un pillar free-text a un token regex-compatible.
+
+    `"Thought Leadership"` → `"THOUGHT-LEADERSHIP"`. Espacios y símbolos
+    pasan a `-`; runs de `-` se colapsan; se strip-ean dashes en los bordes.
+    Si el resultado queda vacío (caso degenerado), devuelve `"PILLAR"`.
+    """
+    upper = pillar.upper().strip()
+    cleaned = _NON_TOKEN_CHARS.sub("-", upper)
+    cleaned = _DASH_RUN.sub("-", cleaned).strip("-")
+    return cleaned or "PILLAR"
+
+
 def build(
     publication_date: date,
     client_slug: str,
@@ -52,5 +69,5 @@ def build(
 ) -> str:
     return (
         f"{publication_date.strftime('%Y%m%d')}_"
-        f"{client_slug.upper()}_{pillar.upper()}_{content_format.upper()}"
+        f"{client_slug.upper()}_{_sanitize_pillar_token(pillar)}_{content_format.upper()}"
     )

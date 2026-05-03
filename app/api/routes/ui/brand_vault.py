@@ -41,7 +41,7 @@ def _render_editor(
     if client is None:
         raise HTTPException(status_code=404, detail=str(ClientNotFoundError(client_slug)))
     if content is None:
-        content = brand_vault_editor.read_vault(client_slug)
+        content = brand_vault_editor.read_vault(db, client_slug)
     history = brand_vault_edit_repo.list_by_client(db, client.id, limit=20)
     latest = history[0] if history else None
     return templates.TemplateResponse(
@@ -80,7 +80,7 @@ def brand_vault_save(
         raise HTTPException(status_code=404, detail=str(ClientNotFoundError(client_slug)))
 
     try:
-        path, sha, size_bytes = brand_vault_editor.save_vault(client.slug, content)
+        sha, size_bytes = brand_vault_editor.save_vault(db, client.slug, content)
     except BrandVaultEditError as exc:
         return _render_editor(
             request,
@@ -101,7 +101,6 @@ def brand_vault_save(
         brand_vault_editor.reindex_in_background,
         edit_id=edit.id,
         client_slug=client.slug,
-        source_path=str(path),
     )
     logger.info(
         "brand_vault_saved",

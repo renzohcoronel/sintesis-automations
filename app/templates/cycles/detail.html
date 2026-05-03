@@ -12,10 +12,15 @@
 <header class="grid">
   <hgroup>
     <h1>Cycle #{{ cycle.id }}</h1>
-    <p>
-      {{ cycle.cycle_start }} → {{ cycle.cycle_end }} · status <strong>{{ cycle.status }}</strong>
-      · generado {{ cycle.generated_at.strftime("%Y-%m-%d %H:%M") }}
+    <p class="muted">
+      {{ pieces | length }} piezas · Cliente: <strong>{{ current_client.name }}</strong> ·
+      {{ cycle.cycle_start }} → {{ cycle.cycle_end }} ·
+      status {% with kind='cycle', status=cycle.status %}{% include "_components/status_badge.html" %}{% endwith %} ·
+      generado {{ cycle.generated_at.strftime("%Y-%m-%d %H:%M") }}
     </p>
+    {% if cycle_run %}
+    <p>Generado por run <a href="/clients/{{ current_client.slug }}/runs">#{{ cycle_run.id }}</a></p>
+    {% endif %}
   </hgroup>
   <div style="text-align: right;">
     <button
@@ -35,16 +40,15 @@
 <details>
   <summary>Runs recientes ({{ recent_runs | length }})</summary>
   <table>
-    <thead><tr><th>Run</th><th>Status</th><th>Inicio</th><th>Tokens</th><th>Costo</th><th></th></tr></thead>
+    <thead><tr><th>Run</th><th>Status</th><th>Inicio</th><th>Tokens</th><th>Costo</th></tr></thead>
     <tbody>
       {% for run in recent_runs %}
       <tr>
         <td>#{{ run.id }}</td>
-        <td>{{ run.status }}</td>
+        <td>{% with kind='run', status=run.status %}{% include "_components/status_badge.html" %}{% endwith %}</td>
         <td>{{ run.started_at.strftime("%Y-%m-%d %H:%M") }}</td>
         <td>{{ run.tokens_used or "—" }}</td>
         <td>{% if run.cost_usd %}${{ "%.4f" | format(run.cost_usd) }}{% else %}—{% endif %}</td>
-        <td><a href="/runs/{{ run.id }}/timeline">Timeline</a></td>
       </tr>
       {% endfor %}
     </tbody>
@@ -75,7 +79,7 @@
         <td>{{ piece.pillar }}</td>
         <td>{{ piece.format }}</td>
         <td>{{ piece.theme }}</td>
-        <td>{% with status=piece.status %}{% include "_components/status_badge.html" %}{% endwith %}</td>
+        <td>{% with kind='piece', status=piece.status %}{% include "_components/status_badge.html" %}{% endwith %}</td>
         <td><a href="/pieces/{{ piece.id }}">Ver</a></td>
       </tr>
       {% endfor %}
@@ -85,7 +89,7 @@
   <article>
     <p>Run sin piezas (posible crash mid-run).</p>
     {% if recent_runs %}
-    <p><a href="/runs/{{ recent_runs[0].id }}/timeline">Ver timeline del último run</a></p>
+    <p>Último run: #{{ recent_runs[0].id }} · status {{ recent_runs[0].status }}.</p>
     {% endif %}
   </article>
   {% endif %}

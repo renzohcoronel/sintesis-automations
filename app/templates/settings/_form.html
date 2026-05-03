@@ -1,0 +1,67 @@
+{# Partial form para /settings — devuelto stand-alone en POST para HTMX swap. #}
+<article id="settings-form">
+  {% if form_error %}
+    <p class="error" role="alert"><strong>{{ form_error }}</strong></p>
+  {% endif %}
+  {% if form_warning %}
+    <p class="warning" role="status"><strong>{{ form_warning }}</strong></p>
+  {% endif %}
+  {% if saved_at %}
+    <p class="success" role="status"><strong>Guardado {{ saved_at }} UTC.</strong></p>
+  {% endif %}
+
+  <form
+    hx-post="/settings"
+    hx-target="#settings-form"
+    hx-swap="outerHTML"
+  >
+    <fieldset>
+      <legend><strong>API key de Anthropic</strong></legend>
+      <p class="muted">
+        Actual: <code>{{ api_key_masked }}</code>
+        {% if last_save_at %}· última actualización: {{ last_save_at }} UTC{% endif %}
+      </p>
+      <label for="api-key-input">
+        Nueva key (o dejar igual para no validar contra Anthropic)
+        <input
+          id="api-key-input"
+          name="anthropic_api_key"
+          type="password"
+          value="{{ api_key_value }}"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="sk-ant-..."
+        >
+      </label>
+      <button
+        type="button"
+        class="secondary"
+        data-target="api-key-input"
+        onclick="(function(b){var i=document.getElementById(b.dataset.target);i.type=(i.type==='password'?'text':'password');b.textContent=(i.type==='password'?'Mostrar':'Ocultar');})(this)"
+      >Mostrar</button>
+      <label>
+        <input type="checkbox" name="confirm_clear" value="1">
+        Confirmo borrar la key (vaciar el campo arriba + tildar esta casilla = explicit clear; sin fallback al env)
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend><strong>Modelo por defecto</strong></legend>
+      <p class="muted">
+        Actual resuelto: <code>{{ model_id_current }}</code>.
+        El env <code>AGENT_MODEL_*</code> sigue teniendo precedencia si está seteado.
+      </p>
+      <label for="model-select">
+        Modelo
+        <select id="model-select" name="default_model">
+          {% for m in model_options %}
+          <option value="{{ m }}" {% if m == model_id_selected %}selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </fieldset>
+
+    <button type="submit">Guardar</button>
+    <a role="button" class="secondary" href="/settings">Cancelar</a>
+  </form>
+</article>

@@ -1,7 +1,7 @@
 ---
 type: component
 name: kebab-case-name
-path: src/modules/<n>
+path: src/modules/<name>
 confidence: inferred
 last_verified: YYYY-MM-DD
 depends_on: []
@@ -38,7 +38,7 @@ _What this component needs to work._
 ## Quirks
 
 _Known traps and workarounds for this component. Each one is a subsection.
-Added by `/brain ingest` when a session surfaces a reusable trap._
+Added by `/brain ingest` when a work unit surfaces a reusable trap._
 
 _(none documented yet)_
 
@@ -51,10 +51,10 @@ Quirk subsection template:
 **Root cause:** <why it happens — the actual mechanism>
 **Workaround:** <how to fix or avoid it right now>
 **Prevention:** <how to avoid hitting this in the future — review checklist, test, linter rule>
-**Source:** <commit SHA / issue link / session that discovered it>
+**Source:** <commit SHA / issue link / file:line that discovered it>
 
-A quirk should be genuinely reusable. One-off bugs don't belong here — they belong in
-the Pending section of the session that encountered them.
+A quirk should be genuinely reusable. One-off bugs don't belong here — they belong
+in the commit message body or the issue tracker.
 -->
 
 ## Sources

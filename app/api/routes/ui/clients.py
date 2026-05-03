@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -17,29 +16,11 @@ from app.core.logging import get_logger
 from app.db.models.agent_run import AgentRun
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
-from app.db.repositories import client_repo
-from app.schemas.client import ALLOWED_PLATFORMS, ClientCreate, ClientUpdate
+from app.db.repositories import client_repo, service_plan_repo
+from app.schemas.client import ClientCreate, ClientUpdate
 
 logger = get_logger(__name__)
 router = APIRouter()
-
-
-def _parse_pillars(raw: str) -> dict[str, float]:
-    raw = raw.strip()
-    if not raw:
-        return {}
-    try:
-        loaded = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"JSON de pillars inválido: {exc.msg}") from exc
-    if not isinstance(loaded, dict):
-        raise ValueError("pillars debe ser un objeto JSON {nombre: peso}")
-    out: dict[str, float] = {}
-    for name, weight in loaded.items():
-        if not isinstance(name, str) or not isinstance(weight, (int, float)):
-            raise ValueError("pillars debe mapear str → number")
-        out[name] = float(weight)
-    return out
 
 
 def _form_values(
@@ -48,21 +29,25 @@ def _form_values(
     name: str = "",
     notion_page_id: str = "",
     is_active: bool = True,
-    active_platforms: list[str] | None = None,
-    pillars: dict[str, Any] | None = None,
+    service_plan_id: int | None = None,
 ) -> dict[str, Any]:
     return {
         "slug": slug,
         "name": name,
         "notion_page_id": notion_page_id,
         "is_active": is_active,
-        "active_platforms": active_platforms or [],
-        "pillars_json": json.dumps(pillars or {}, indent=2, sort_keys=True),
+        "service_plan_id": service_plan_id,
     }
 
 
-def _checkbox_to_list(raw: list[str]) -> list[str]:
-    return [v for v in raw if v]
+def _coerce_plan_id(raw: str) -> int | None:
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
 
 
 # IMPORTANT: routes are matched in declaration order. Static segments like
@@ -80,19 +65,20 @@ def list_clients(request: Request, db: Session = Depends(get_db)) -> HTMLRespons
     return templates.TemplateResponse(
         request=request,
         name="clients/list.html",
-        context={"rows": rows, "allowed_platforms": sorted(ALLOWED_PLATFORMS)},
+        context={"rows": rows},
     )
 
 
 @router.get("/clients/new", response_class=HTMLResponse)
-def new_client_form(request: Request) -> HTMLResponse:
+def new_client_form(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+    plans = service_plan_repo.list_active(db)
     return templates.TemplateResponse(
         request=request,
         name="clients/form.html",
         context={
             "mode": "create",
-            "allowed_platforms": sorted(ALLOWED_PLATFORMS),
             "values": _form_values(),
+            "plans": plans,
             "form_error": None,
             "field_errors": {},
         },
@@ -106,34 +92,27 @@ def create_client(
     name: str = Form(""),
     notion_page_id: str = Form(""),
     is_active: str = Form(""),
-    active_platforms: list[str] = Form(default_factory=list),
-    pillars_json: str = Form("{}"),
+    service_plan_id: str = Form(""),
     db: Session = Depends(get_db),
 ) -> Response:
-    platforms = _checkbox_to_list(active_platforms)
+    plan_id = _coerce_plan_id(service_plan_id)
     values = _form_values(
         slug=slug,
         name=name,
         notion_page_id=notion_page_id,
         is_active=bool(is_active),
-        active_platforms=platforms,
+        service_plan_id=plan_id,
     )
-    values["pillars_json"] = pillars_json
 
-    try:
-        pillars = _parse_pillars(pillars_json)
-    except ValueError as exc:
-        return templates.TemplateResponse(
-            request=request,
-            name="clients/form.html",
-            context={
-                "mode": "create",
-                "allowed_platforms": sorted(ALLOWED_PLATFORMS),
-                "values": values,
-                "form_error": str(exc),
-                "field_errors": {"pillars_json": str(exc)},
-            },
-            status_code=422,
+    if plan_id is None or service_plan_repo.get_by_id(db, plan_id) is None:
+        return _form_error_response(
+            request,
+            "create",
+            db,
+            values,
+            "Seleccioná un plan válido.",
+            {"service_plan_id": "plan inválido"},
+            422,
         )
 
     try:
@@ -142,35 +121,28 @@ def create_client(
             name=name,
             notion_page_id=notion_page_id,
             is_active=bool(is_active),
-            active_platforms=platforms,
-            pillars=pillars,
+            service_plan_id=plan_id,
         )
     except ValidationError as exc:
-        return templates.TemplateResponse(
-            request=request,
-            name="clients/form.html",
-            context={
-                "mode": "create",
-                "allowed_platforms": sorted(ALLOWED_PLATFORMS),
-                "values": values,
-                "form_error": _first_error_message(exc),
-                "field_errors": _field_errors(exc),
-            },
-            status_code=422,
+        return _form_error_response(
+            request,
+            "create",
+            db,
+            values,
+            _first_error_message(exc),
+            _field_errors(exc),
+            422,
         )
 
     if client_repo.get_by_slug(db, payload.slug) is not None:
-        return templates.TemplateResponse(
-            request=request,
-            name="clients/form.html",
-            context={
-                "mode": "create",
-                "allowed_platforms": sorted(ALLOWED_PLATFORMS),
-                "values": values,
-                "form_error": f"Ya existe un cliente con slug '{payload.slug}'.",
-                "field_errors": {"slug": "ya en uso"},
-            },
-            status_code=409,
+        return _form_error_response(
+            request,
+            "create",
+            db,
+            values,
+            f"Ya existe un cliente con slug '{payload.slug}'.",
+            {"slug": "ya en uso"},
+            409,
         )
 
     created = client_repo.create(db, payload)
@@ -185,20 +157,23 @@ def edit_client_form(
     client = client_repo.get_by_slug(db, client_slug)
     if client is None:
         raise HTTPException(status_code=404, detail=str(ClientNotFoundError(client_slug)))
+    plans = service_plan_repo.list_active(db)
+    # Asegurar que el plan actual aparece aunque esté inactivo (para editarlo).
+    if client.service_plan and client.service_plan not in plans:
+        plans = [client.service_plan, *plans]
     return templates.TemplateResponse(
         request=request,
         name="clients/form.html",
         context={
             "mode": "edit",
             "current_client": client,
-            "allowed_platforms": sorted(ALLOWED_PLATFORMS),
+            "plans": plans,
             "values": _form_values(
                 slug=client.slug,
                 name=client.name,
                 notion_page_id=client.notion_page_id,
                 is_active=client.is_active,
-                active_platforms=list(client.active_platforms),
-                pillars=dict(client.pillars),
+                service_plan_id=client.service_plan_id,
             ),
             "form_error": None,
             "field_errors": {},
@@ -212,61 +187,50 @@ def edit_client(
     request: Request,
     name: str = Form(""),
     notion_page_id: str = Form(""),
-    active_platforms: list[str] = Form(default_factory=list),
-    pillars_json: str = Form("{}"),
+    service_plan_id: str = Form(""),
     db: Session = Depends(get_db),
 ) -> Response:
     client = client_repo.get_by_slug(db, client_slug)
     if client is None:
         raise HTTPException(status_code=404, detail=str(ClientNotFoundError(client_slug)))
 
-    platforms = _checkbox_to_list(active_platforms)
+    plan_id = _coerce_plan_id(service_plan_id)
     values = _form_values(
         slug=client.slug,
         name=name,
         notion_page_id=notion_page_id,
         is_active=client.is_active,
-        active_platforms=platforms,
+        service_plan_id=plan_id,
     )
-    values["pillars_json"] = pillars_json
 
-    try:
-        pillars = _parse_pillars(pillars_json)
-    except ValueError as exc:
-        return templates.TemplateResponse(
-            request=request,
-            name="clients/form.html",
-            context={
-                "mode": "edit",
-                "current_client": client,
-                "allowed_platforms": sorted(ALLOWED_PLATFORMS),
-                "values": values,
-                "form_error": str(exc),
-                "field_errors": {"pillars_json": str(exc)},
-            },
-            status_code=422,
+    if plan_id is None or service_plan_repo.get_by_id(db, plan_id) is None:
+        return _form_error_response(
+            request,
+            "edit",
+            db,
+            values,
+            "Seleccioná un plan válido.",
+            {"service_plan_id": "plan inválido"},
+            422,
+            current_client=client,
         )
 
     try:
         payload = ClientUpdate(
             name=name,
             notion_page_id=notion_page_id,
-            active_platforms=platforms,
-            pillars=pillars,
+            service_plan_id=plan_id,
         )
     except ValidationError as exc:
-        return templates.TemplateResponse(
-            request=request,
-            name="clients/form.html",
-            context={
-                "mode": "edit",
-                "current_client": client,
-                "allowed_platforms": sorted(ALLOWED_PLATFORMS),
-                "values": values,
-                "form_error": _first_error_message(exc),
-                "field_errors": _field_errors(exc),
-            },
-            status_code=422,
+        return _form_error_response(
+            request,
+            "edit",
+            db,
+            values,
+            _first_error_message(exc),
+            _field_errors(exc),
+            422,
+            current_client=client,
         )
 
     client_repo.update(
@@ -274,8 +238,7 @@ def edit_client(
         client,
         name=payload.name,
         notion_page_id=payload.notion_page_id,
-        active_platforms=list(payload.active_platforms),
-        pillars=dict(payload.pillars),
+        service_plan_id=payload.service_plan_id,
     )
     logger.info("client_updated_via_ui", slug=client.slug, client_id=client.id)
     return RedirectResponse(url=f"/clients/{client.slug}", status_code=303)
@@ -341,6 +304,37 @@ def client_detail(
         request=request,
         name="clients/detail.html",
         context={"current_client": client, "rows": rows, "last_run": last_run},
+    )
+
+
+def _form_error_response(
+    request: Request,
+    mode: str,
+    db: Session,
+    values: dict[str, Any],
+    form_error: str,
+    field_errors: dict[str, str],
+    status_code: int,
+    *,
+    current_client: Any = None,
+) -> Response:
+    plans = service_plan_repo.list_active(db)
+    if current_client is not None and current_client.service_plan not in plans:
+        plans = [current_client.service_plan, *plans]
+    ctx: dict[str, Any] = {
+        "mode": mode,
+        "values": values,
+        "plans": plans,
+        "form_error": form_error,
+        "field_errors": field_errors,
+    }
+    if current_client is not None:
+        ctx["current_client"] = current_client
+    return templates.TemplateResponse(
+        request=request,
+        name="clients/form.html",
+        context=ctx,
+        status_code=status_code,
     )
 
 

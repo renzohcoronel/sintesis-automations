@@ -1,4 +1,9 @@
-"""Modelo AgentRun: auditoría de toda corrida."""
+"""Modelo AgentRun: handle público de cada ejecución del Workflow Agno.
+
+El detalle del workflow run (steps, mensajes, métricas por step) lo persiste
+Agno en sus propias tablas (`SqliteDb` en `data/app.db`). Este row es el
+"identificador estable" que la UI usa para polling, listado y triggers.
+"""
 
 from __future__ import annotations
 
@@ -6,12 +11,12 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
 if TYPE_CHECKING:
-    from app.db.models.agent_message import AgentMessage
     from app.db.models.client import Client
 
 
@@ -31,11 +36,10 @@ class AgentRun(Base):
     error_message: Mapped[str | None] = mapped_column(Text, default=None)
     tokens_used: Mapped[int | None] = mapped_column(Integer, default=None)
     cost_usd: Mapped[float | None] = mapped_column(Float, default=None)
-    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # MutableDict para que mutaciones in-place (e.g. `run.metadata_json["k"] = v`)
+    # disparen change-tracking sin requerir flag_modified() en cada caller.
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        MutableDict.as_mutable(JSON), default=dict
+    )
 
     client: Mapped[Client | None] = relationship(back_populates="runs")
-    messages: Mapped[list[AgentMessage]] = relationship(
-        back_populates="run",
-        cascade="all, delete-orphan",
-        order_by="AgentMessage.sequence_number",
-    )

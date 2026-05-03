@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Planes · Agno Marketing{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li>Planes</li>
+  </ul>
+</nav>
+
+<header class="grid">
+  <hgroup>
+    <h1>Service Plans</h1>
+    <p class="muted">El plan declara <strong>cantidades mensuales</strong>. Cada ciclo quincenal genera la mitad (con redondeo determinista por día del mes).</p>
+  </hgroup>
+  <div style="text-align: right;">
+    <a role="button" href="/service-plans/new">+ Nuevo plan</a>
+  </div>
+</header>
+
+{% if rows %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Slug</th>
+      <th scope="col">Nombre</th>
+      <th scope="col">Plataformas</th>
+      <th scope="col">Piezas/mes</th>
+      <th scope="col">Copy</th>
+      <th scope="col">Estado</th>
+      <th scope="col">Acciones</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td><code>{{ row.plan.slug }}</code></td>
+      <td>{{ row.plan.name }}</td>
+      <td>{{ row.platforms | join(", ") }}</td>
+      <td>{{ row.pieces_per_month }}</td>
+      <td>{{ "incluido" if row.plan.includes_copy else "no incluido" }}</td>
+      <td>
+        {% if row.plan.is_active %}
+        <mark class="success">activo</mark>
+        {% else %}
+        <mark class="muted">inactivo</mark>
+        {% endif %}
+      </td>
+      <td><a href="/service-plans/{{ row.plan.slug }}/edit">Editar</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<article>
+  <p>No hay planes definidos. Necesitás al menos uno antes de crear clientes.</p>
+  <a role="button" href="/service-plans/new">Crear el primero</a>
+</article>
+{% endif %}
+{% endblock %}

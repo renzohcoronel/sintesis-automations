@@ -8,7 +8,7 @@
 
 ## [2026-05-02 10:39] bootstrap | brain-initialized
 - Mode: greenfield (auto-detected: 0 commits, 0 authors)
-- Created: CLAUDE.md, index.md, log.md, sessions/, components/
+- Created: CLAUDE.md, index.md, log.md, glossary.md, components/
 - Areas: agents, api, services, db, validators, prompts, scripts
 - Backend: B (local files only — repo is the source of truth)
 - Stack: Python (pyproject.toml)
@@ -28,3 +28,21 @@
 ## [2026-05-02 10:55] document | validators
 
 ## [2026-05-02 13:27] ingest | ui-admin-fase1 [+5 quirks, 4 component edits]
+
+## [2026-05-02 15:30] ingest | ui-admin-fase2 [+5 quirks, 8 component edits]
+- Compound learning capturado: `docs/solutions/best-practices/sqlalchemy-mutabledict-json-columns-2026-05-02.md`
+
+## [2026-05-02 21:35] ingest | ui-clarity-and-settings [+7 quirks, 6 component edits]
+- web: +2 quirks (htmx-handlers-must-return-200-on-validation-errors, status-badge-requires-explicit-kind), Public API (/settings + system_status_panel + status_badge multi-domain)
+- api: Public API edit (12 routers totales, /settings)
+- agents-content: +3 quirks (snapshot-resolved-once, empty-string-asymmetric, kwargs-required-tripwire), Public API (model_for/base_agent_kwargs/builders con kwargs requeridos, resolve_runtime_settings), Dependencies (+app_settings_repo, +app.config.settings)
+- db: +1 quirk (app-settings-repo-tolerates-missing-table), Public API (AppSettings model + repo + set_model_snapshot), Purpose (10 tablas, 6 migrations)
+- jobs: +1 quirk (peek-scheduler-not-get-scheduler-for-inspection), Public API (peek_scheduler + inspect_biweekly_health + BIWEEKLY_JOB_ID)
+- core: Public API (SUPPORTED_MODELS)
+- Compound candidate recomendado al usuario: HTMX siempre-200 pattern (no auto-write)
+
+## [2026-05-02 19:30] ingest | knowledge, db, web, agents-content [+1 quirk, 13 edits]
+- knowledge: +1 quirk (sqlite-is-source-of-truth-md-is-versioned-fiction-brand-vault), Purpose (DB como source-of-truth, .md como ficción versionada post-seed), Public API (+brand_vault_loader.{load_brand_vault, load_brand_rules, seed_brand_vaults_if_empty}, signature de index_brand_vault cambia a content: str), Dependencies (+SessionLocal, +brand_vault_repo, +client_repo, +sqlalchemy.orm.Session)
+- db: Purpose (12 tablas, 7 migrations) +brand_vaults +brand_vault_versions, Public API (+BrandVault/BrandVaultVersion models, +brand_vault_repo {get_content, upsert con bump+history, list_versions, count}, +RunStep en model list — corrección), Sources (+migration 8c0775c07771)
+- web: nota del editor de Brand Vault (DB-only, no escribe a disco), brand_vault.py route description (persistencia a brand_vaults + reindex desde DB), Dependencies (+brand_vault_repo, +brand_vault_loader)
+- agents-content: nota agregada al flujo: _load_brand_rules ahora toma (db, client_id, client_slug) y delega en knowledge.brand_vault_loader; pointer al Quirk en knowledge

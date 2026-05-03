@@ -45,6 +45,13 @@ def cycle_detail(
     )
     recent_runs = list(db.execute(runs_stmt).scalars())
 
+    # Buscar el run que generó este cycle por metadata_json.cycle_id.
+    cycle_run: AgentRun | None = None
+    for run in recent_runs:
+        if run.metadata_json and run.metadata_json.get("cycle_id") == cycle_id:
+            cycle_run = run
+            break
+
     return templates.TemplateResponse(
         request=request,
         name="cycles/detail.html",
@@ -53,5 +60,6 @@ def cycle_detail(
             "cycle": cycle,
             "pieces": pieces,
             "recent_runs": recent_runs,
+            "cycle_run": cycle_run,
         },
     )

@@ -1,18 +1,39 @@
-"""Seed de datos sintéticos para desarrollo. Inserta cliente Nike + OKRs."""
+"""Seed de datos sintéticos para desarrollo. Inserta plan default + cliente Nike + OKRs."""
 
 from __future__ import annotations
 
 from app.db.models.okr import OKR
-from app.db.repositories import client_repo
+from app.db.repositories import client_repo, service_plan_repo
 from app.db.session import SessionLocal
 from app.schemas.client import ClientCreate
+from app.schemas.service_plan import ServicePlanCreate
 
-PLATFORMS = ["instagram", "facebook"]
+DEFAULT_PLAN_SLUG = "standard-meta"
+DEFAULT_FORMAT_MIX = {
+    "instagram": {"reel": 4, "carrusel": 4, "story": 4, "post": 2},
+    "facebook": {"post": 4, "reel": 2},
+}
 
 
 def seed() -> None:
     db = SessionLocal()
     try:
+        plan = service_plan_repo.get_by_slug(db, DEFAULT_PLAN_SLUG)
+        if plan is None:
+            plan = service_plan_repo.create(
+                db,
+                ServicePlanCreate(
+                    slug=DEFAULT_PLAN_SLUG,
+                    name="Standard Meta",
+                    format_mix=DEFAULT_FORMAT_MIX,
+                    includes_copy=True,
+                    is_active=True,
+                ),
+            )
+            print(f"Creado service plan {plan.slug} (id={plan.id}).")
+        else:
+            print(f"Plan {plan.slug} ya existe (id={plan.id}); skipping.")
+
         existing = client_repo.get_by_slug(db, "nike")
         if existing is not None:
             print(f"Cliente nike ya existe (id={existing.id}); skipping.")
@@ -24,8 +45,7 @@ def seed() -> None:
                 name="Nike",
                 notion_page_id="seed-page-id",
                 is_active=True,
-                active_platforms=PLATFORMS,
-                pillars={"educativo": 0.4, "venta": 0.3, "comunidad": 0.2, "autoridad": 0.1},
+                service_plan_id=plan.id,
             ),
         )
         okrs = [

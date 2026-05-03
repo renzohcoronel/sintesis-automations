@@ -2,7 +2,7 @@
 
 Sistema multi-agente con [Agno](https://www.agno.com/) sobre Claude `claude-opus-4-7` que genera la grilla quincenal de contenido para una agencia de marketing digital.
 
-**Alcance actual:** generación de grilla de contenido. Brand Vault + OKRs + fechas comerciales + tendencias → 15-30 piezas listas en Notion como `borrador_ia` para aprobación humana.
+**Alcance actual:** generación de grilla de contenido. Brand Vault + OKRs + plan contratado (`ServicePlan`) + fechas comerciales + tendencias → grilla calendarizada según `format_mix` del plan, lista en Notion como `borrador_ia` para aprobación humana.
 
 ## Setup local
 
@@ -44,7 +44,10 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1
 | POST | `/pieces/{id}/edit` | Editar contenido y re-validar |
 | POST | `/clients/{slug}/generate` | Disparar cycle (BackgroundTask + HTMX polling) |
 | GET | `/api/runs/{run_id}/status?slug={slug}` | Polling partial del run |
-| GET | `/runs/{run_id}/timeline` | Timeline de mensajes entre agentes |
+| GET | `/clients/{slug}/runs` | Listado de runs por cliente |
+| GET | `/service-plans` | Listado de planes contratados |
+| GET | `/service-plans/new`, POST `/service-plans` | Crear un plan |
+| GET/POST | `/service-plans/{slug}/edit` | Editar un plan |
 
 La UI se sirve desde el mismo proceso `uvicorn`: Jinja2 + HTMX + Pico.css vendoreado en `app/static/vendor/`. **Sin auth, sin RBAC, sin CSRF**: la única defensa es el bind a `127.0.0.1` (forzado en `app/main.py:__main__`). El escape hatch es `ALLOW_NON_LOOPBACK=1`. Auth single-user llega en Fase 2.
 
@@ -56,12 +59,13 @@ La UI se sirve desde el mismo proceso `uvicorn`: Jinja2 + HTMX + Pico.css vendor
 
 ## Cómo agregar un cliente nuevo
 
-1. Crear el Brand Vault en `brand_vaults/{slug}.md` siguiendo el Anexo A del protocolo.
-2. Indexar el Brand Vault en LanceDB:
+1. Asegurarse de tener un `ServicePlan` activo. Si no hay, crear uno desde la UI en `/service-plans/new` (define `format_mix` `{plataforma: {formato: cantidad}}` y si incluye copy o no).
+2. Crear el Brand Vault en `brand_vaults/{slug}.md` siguiendo el Anexo A del protocolo.
+3. Indexar el Brand Vault en LanceDB:
    ```bash
    uv run python -m scripts.index_brand_vault --client {slug}
    ```
-3. Crear el cliente en la DB (vía API):
+4. Crear el cliente en la DB (vía API), referenciando el `service_plan_id`:
    ```bash
    curl -X POST localhost:8000/api/clients/ \
      -H "Content-Type: application/json" \
@@ -69,11 +73,10 @@ La UI se sirve desde el mismo proceso `uvicorn`: Jinja2 + HTMX + Pico.css vendor
        "slug": "adidas",
        "name": "Adidas",
        "notion_page_id": "<id de la página de Notion del cliente>",
-       "active_platforms": ["instagram","facebook"],
-       "pillars": {"educativo":0.4,"venta":0.3,"comunidad":0.2,"autoridad":0.1}
+       "service_plan_id": 1
      }'
    ```
-4. Verificar: `curl localhost:8000/health/detailed`.
+5. Verificar: `curl localhost:8000/health/detailed`.
 
 ## Comandos útiles
 
@@ -119,7 +122,7 @@ Funcionalidad pendiente para iteraciones futuras. No está en el código:
 - **Generación de Slides / Canva** del reporte mensual.
 
 ### Plataformas
-- **Cross-platform real**: el Grid Planner y Copy Generator ya soportan en sus prompts Instagram, Facebook, LinkedIn, TikTok, YouTube y X, pero el validador de creación de cliente (`app/schemas/client.py:_only_meta_platforms`) hoy acepta solo `{instagram, facebook}`. Para activar más plataformas: ampliar `ALLOWED_PLATFORMS` y agregar el cliente HTTP correspondiente en `app/services/`.
+- **Cross-platform real**: el `Platform` literal ya admite Instagram, Facebook, LinkedIn, TikTok, YouTube y X. Cualquier `ServicePlan` creado desde `/service-plans` puede usarlas en su `format_mix`. Para activar publicación/extracción contra una plataforma nueva, agregar el cliente HTTP correspondiente en `app/services/`.
 
 ### Plataforma / operación
 - **Tests unitarios** sobre `validators/` y `knowledge/` (las reglas duras y los parsers son los candidatos naturales).
@@ -134,9 +137,10 @@ Funcionalidad pendiente para iteraciones futuras. No está en el código:
 
 Estado actual del proyecto, para que cualquiera que llegue al repo entienda qué hay y qué no:
 
-- **Solo Meta en clientes:** `active_platforms` valida contra `{instagram, facebook}` en la creación. Plataformas adicionales se rechazan con 422.
-- **Tablas vivas en SQLite:** `clients`, `okrs`, `content_cycles`, `agent_runs`. Una sola migración baseline, sin tablas de reporting.
+- **`ServicePlan` como contrato comercial:** cada cliente tiene un `service_plan_id` (NOT NULL). El plan dicta plataformas + formatos + cantidad por ciclo (matriz `format_mix`) y si incluye Copy Generator (`includes_copy`). Las columnas legacy `clients.active_platforms` y `clients.pillars` se removieron en la migración `a1b2c3d4e5f6` — la noción de "distribución estratégica por pilares" se reintroducirá como input por ciclo (`cycle_focus`, pendiente).
+- **Tablas vivas en SQLite (nuestras):** `clients`, `service_plans`, `okrs`, `content_cycles`, `content_pieces`, `agent_runs`, `brand_vaults`, `brand_vault_versions`, `brand_vault_edits`, `prompts`, `prompt_versions`, `app_settings`. **Agno-managed** (en el mismo file): `agno_sessions`, `agno_schema_versions`. Sin tablas de reporting.
+- **Pipeline:** `agno.workflow.Workflow` declarativo (`app/workflows/content_workflow.py`) con 4 agentes Agno (Context Analyst → Ideator → Calendarizer → Copy Generator) + executors Python (`app/workflows/executors.py`) + Loop/Condition nativos. Reemplaza al ex orquestador procedural `strategy_coordinator.py` y al hand-rolled `RunContext`/`run_steps`/`agent_messages`.
 - **Servicios externos:** solo Notion. No hay cliente Meta, ni Google Ads, ni GA4, ni Slack en `app/services/`.
 - **Notificaciones:** no hay canal humano. Los `agent_runs` y los logs `structlog` (JSON a stdout) son el único registro.
-- **Prompts versionados:** tres archivos en `prompts/content/` (`strategy_coordinator.md`, `grid_planner.md`, `copy_generator.md`). No hay prompts de reporting.
+- **Prompts versionados:** cuatro archivos en `prompts/content/` (`context_analyst.md`, `ideator.md`, `calendarizer.md`, `copy_generator.md`). No hay prompts de reporting. La seed (`seed_prompts_if_empty`) es **aditiva**: importa de disco solo los `.md` que aún no estén en DB, así agregar un agente nuevo es: agregás el archivo + reiniciás.
 - **Sin tests unitarios:** la verificación es `mypy --strict` + `ruff` + `curl` + lectura de logs.

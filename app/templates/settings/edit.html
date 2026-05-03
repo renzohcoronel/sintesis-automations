@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Settings · Agno Marketing{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li>Settings</li>
+  </ul>
+</nav>
+
+<hgroup>
+  <h1>Settings</h1>
+  <p class="muted">
+    API key de Anthropic + modelo por defecto. Los cambios se persisten en SQLite y
+    se aplican al próximo run (los runs en curso usan el snapshot del momento del start).
+  </p>
+</hgroup>
+
+{% include "settings/_form.html" %}
+{% endblock %}

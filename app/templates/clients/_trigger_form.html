@@ -26,6 +26,28 @@
     placeholder='[{"name":"Black Friday","date":"2026-11-27","type":"campaign"}]'
   ></textarea>
 
+  <label for="cycle_focus">
+    Foco de la quincena (texto libre, opcional)
+    <small>Lo que el Analista de Contexto va a priorizar este ciclo. Vacío = se infiere de OKRs + tendencias.</small>
+  </label>
+  <textarea
+    id="cycle_focus"
+    name="cycle_focus"
+    rows="2"
+    placeholder="Empujamos retención: el churn subió 8% el mes pasado y queremos revertirlo."
+  ></textarea>
+
+  <label for="cycle_pillars">
+    Pillars de esta quincena (CSV o JSON array, opcional)
+    <small>Categorías estratégicas para esta quincena específica. Si está vacío, los agentes infieren del Brand Vault + OKRs. Ej: <code>retencion, educacion, ugc</code> o <code>["thought leadership", "venta directa"]</code>.</small>
+  </label>
+  <input
+    type="text"
+    id="cycle_pillars"
+    name="cycle_pillars"
+    placeholder="retencion, educacion, lanzamiento"
+  >
+
   <button type="submit">Generar grilla ahora</button>
   <small class="muted">
     El run corre en background. La página se actualiza con el progreso cada 2s.

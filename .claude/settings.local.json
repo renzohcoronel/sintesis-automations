@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run *)",
+      "Bash(curl -fsS http://127.0.0.1:8765/health)",
+      "Bash(curl -sS http://127.0.0.1:8765/)",
+      "Bash(curl -sS -o /tmp/settings.html -w \"status=%{http_code}\\\\n\" http://127.0.0.1:8765/settings)",
+      "Read(//tmp/**)",
+      "Bash(curl -sS -X POST http://127.0.0.1:8765/settings -H 'Content-Type: application/x-www-form-urlencoded' -d 'anthropic_api_key=&default_model=claude-opus-4-7' -w '\\\\nstatus=%{http_code}\\\\n')",
+      "Bash(curl -sS -X POST http://127.0.0.1:8765/settings -H 'Content-Type: application/x-www-form-urlencoded' -d 'anthropic_api_key=&default_model=claude-haiku-4-5-20251001&confirm_clear=1' -w '\\\\nstatus=%{http_code}\\\\n')",
+      "Bash(curl -sS -X POST http://127.0.0.1:8765/settings -H 'Content-Type: application/x-www-form-urlencoded' -d 'anthropic_api_key=sk-fake-but-format-correct-1234567890&default_model=claude-opus-4-7' -w '\\\\nstatus=%{http_code}\\\\n' -o /tmp/post1.html)",
+      "Bash(curl -sS -X POST http://127.0.0.1:8765/settings -H 'Content-Type: application/x-www-form-urlencoded' -d 'anthropic_api_key=&default_model=claude-opus-4-7' -w '\\\\nstatus=%{http_code}\\\\n' -o /tmp/post2.html)",
+      "Bash(curl -sS -X POST http://127.0.0.1:8765/settings -H 'Content-Type: application/x-www-form-urlencoded' -d 'anthropic_api_key=&default_model=claude-opus-4-7&confirm_clear=1' -w '\\\\nstatus=%{http_code}\\\\n' -o /tmp/post3.html)"
+    ]
+  }
+}

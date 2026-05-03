@@ -20,6 +20,12 @@
 <p role="alert" class="error">{{ form_error }}</p>
 {% endif %}
 
+{% if not plans %}
+<article role="alert">
+  <p>No hay <a href="/service-plans">Service Plans</a> activos. Necesitás crear al menos uno antes de dar de alta un cliente.</p>
+</article>
+{% endif %}
+
 <form method="post" action="{% if mode == 'edit' %}/clients/{{ current_client.slug }}/edit{% else %}/clients{% endif %}">
   <label for="slug">
     Slug
@@ -43,58 +49,27 @@
 
   <label for="name">
     Nombre
-    <input
-      type="text"
-      id="name"
-      name="name"
-      value="{{ values.name }}"
-      maxlength="200"
-      required
-    >
+    <input type="text" id="name" name="name" value="{{ values.name }}" maxlength="200" required>
     {% if field_errors.name %}<small class="error">{{ field_errors.name }}</small>{% endif %}
   </label>
 
   <label for="notion_page_id">
     Notion page id <small>(opcional)</small>
-    <input
-      type="text"
-      id="notion_page_id"
-      name="notion_page_id"
-      value="{{ values.notion_page_id }}"
-      maxlength="100"
-    >
+    <input type="text" id="notion_page_id" name="notion_page_id" value="{{ values.notion_page_id }}" maxlength="100">
   </label>
 
-  <fieldset>
-    <legend>Plataformas activas</legend>
-    {% for platform in allowed_platforms %}
-    <label>
-      <input
-        type="checkbox"
-        name="active_platforms"
-        value="{{ platform }}"
-        {% if platform in values.active_platforms %}checked{% endif %}
-      >
-      {{ platform }}
-    </label>
-    {% endfor %}
-    {% if field_errors.active_platforms %}<small class="error">{{ field_errors.active_platforms }}</small>{% endif %}
-  </fieldset>
-
-  <label for="pillars_json">
-    Pilares (JSON)
-    <textarea
-      id="pillars_json"
-      name="pillars_json"
-      rows="6"
-    >{{ values.pillars_json }}</textarea>
-    <small>
-      Mapa <code>{"pilar": peso}</code> con pesos entre 0 y 1 que sumen ~1.0.
-      Ejemplo: <code>{"educacion": 0.4, "inspiracion": 0.3, "producto": 0.3}</code>.
-    </small>
-    {% if field_errors.pillars_json or field_errors.pillars %}
-    <small class="error">{{ field_errors.pillars_json or field_errors.pillars }}</small>
-    {% endif %}
+  <label for="service_plan_id">
+    Plan contratado
+    <select id="service_plan_id" name="service_plan_id" required {% if not plans %}disabled{% endif %}>
+      <option value="">— Seleccionar —</option>
+      {% for plan in plans %}
+      <option value="{{ plan.id }}" {% if values.service_plan_id == plan.id %}selected{% endif %}>
+        {{ plan.name }} ({{ plan.slug }}){% if not plan.is_active %} · inactivo{% endif %}
+      </option>
+      {% endfor %}
+    </select>
+    <small>El plan dicta plataformas, formatos y cantidad de piezas por ciclo.</small>
+    {% if field_errors.service_plan_id %}<small class="error">{{ field_errors.service_plan_id }}</small>{% endif %}
   </label>
 
   {% if mode == "create" %}
@@ -104,7 +79,7 @@
   </label>
   {% endif %}
 
-  <button type="submit">{% if mode == "edit" %}Guardar cambios{% else %}Crear cliente{% endif %}</button>
+  <button type="submit" {% if not plans %}disabled{% endif %}>{% if mode == "edit" %}Guardar cambios{% else %}Crear cliente{% endif %}</button>
   <a role="button" class="secondary" href="{% if mode == 'edit' %}/clients/{{ current_client.slug }}{% else %}/clients{% endif %}">Cancelar</a>
 </form>
 {% endblock %}

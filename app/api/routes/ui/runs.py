@@ -1,4 +1,9 @@
-"""Timeline de un run + listado completo de runs por cliente (F2.R8)."""
+"""Listado de runs por cliente.
+
+El detalle granular del workflow (steps, mensajes por agente, métricas por
+step) se persiste en las tablas nativas de Agno (`SqliteDb`). Esta vista
+muestra solo el handle del run (`agent_run`).
+"""
 
 from __future__ import annotations
 
@@ -10,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, templates
 from app.core.exceptions import ClientNotFoundError
 from app.db.models.agent_run import AgentRun
-from app.db.repositories import agent_message_repo, client_repo
+from app.db.repositories import client_repo
 
 router = APIRouter()
 
@@ -33,24 +38,4 @@ def list_runs(
         request=request,
         name="runs/list.html",
         context={"current_client": client, "runs": runs},
-    )
-
-
-@router.get("/runs/{run_id}/timeline", response_class=HTMLResponse)
-def run_timeline(
-    run_id: int, request: Request, db: Session = Depends(get_db)
-) -> HTMLResponse:
-    run = db.get(AgentRun, run_id)
-    if run is None:
-        raise HTTPException(status_code=404, detail=f"Run {run_id} no encontrado")
-    client = client_repo.get_by_id(db, run.client_id) if run.client_id else None
-    messages = agent_message_repo.list_by_run_id(db, run_id)
-    return templates.TemplateResponse(
-        request=request,
-        name="runs/timeline.html",
-        context={
-            "current_client": client,
-            "run": run,
-            "messages": messages,
-        },
     )

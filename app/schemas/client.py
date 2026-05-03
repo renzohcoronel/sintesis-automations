@@ -1,12 +1,15 @@
-"""Schemas Pydantic para Client y OKR."""
+"""Schemas Pydantic para Client y OKR.
+
+`active_platforms` y `pillars` se removieron: las plataformas ahora vienen del
+`ServicePlan` asignado al cliente, y la noción de pilares (distribución
+estratégica) se reintroducirá como parte de `cycle_focus` (input por ciclo).
+"""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-
-ALLOWED_PLATFORMS: frozenset[str] = frozenset({"instagram", "facebook"})
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class OKRRead(BaseModel):
@@ -40,8 +43,7 @@ class ClientRead(BaseModel):
     name: str
     notion_page_id: str
     is_active: bool
-    active_platforms: list[str]
-    pillars: dict[str, float]
+    service_plan_id: int
     created_at: datetime
 
 
@@ -53,34 +55,7 @@ class ClientCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     notion_page_id: str = ""
     is_active: bool = True
-    active_platforms: list[str] = Field(default_factory=list)
-    pillars: dict[str, float] = Field(default_factory=dict)
-
-    @field_validator("active_platforms")
-    @classmethod
-    def _only_meta_platforms(cls, value: list[str]) -> list[str]:
-        invalid = [p for p in value if p not in ALLOWED_PLATFORMS]
-        if invalid:
-            raise ValueError(
-                f"active_platforms solo acepta {sorted(ALLOWED_PLATFORMS)}; "
-                f"recibido: {invalid}"
-            )
-        return value
-
-    @field_validator("pillars")
-    @classmethod
-    def _pillar_weights_in_range(cls, value: dict[str, float]) -> dict[str, float]:
-        for name, weight in value.items():
-            if not 0 <= weight <= 1:
-                raise ValueError(
-                    f"pilar '{name}' tiene peso {weight}; debe estar entre 0 y 1"
-                )
-        total = sum(value.values())
-        if value and not 0.99 <= total <= 1.01:
-            raise ValueError(
-                f"los pesos de pillars deben sumar ~1.0 (suman {total:.2f})"
-            )
-        return value
+    service_plan_id: int = Field(gt=0)
 
 
 class ClientUpdate(BaseModel):
@@ -88,34 +63,7 @@ class ClientUpdate(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     notion_page_id: str = ""
-    active_platforms: list[str] = Field(default_factory=list)
-    pillars: dict[str, float] = Field(default_factory=dict)
-
-    @field_validator("active_platforms")
-    @classmethod
-    def _only_meta_platforms(cls, value: list[str]) -> list[str]:
-        invalid = [p for p in value if p not in ALLOWED_PLATFORMS]
-        if invalid:
-            raise ValueError(
-                f"active_platforms solo acepta {sorted(ALLOWED_PLATFORMS)}; "
-                f"recibido: {invalid}"
-            )
-        return value
-
-    @field_validator("pillars")
-    @classmethod
-    def _pillar_weights_in_range(cls, value: dict[str, float]) -> dict[str, float]:
-        for name, weight in value.items():
-            if not 0 <= weight <= 1:
-                raise ValueError(
-                    f"pilar '{name}' tiene peso {weight}; debe estar entre 0 y 1"
-                )
-        total = sum(value.values())
-        if value and not 0.99 <= total <= 1.01:
-            raise ValueError(
-                f"los pesos de pillars deben sumar ~1.0 (suman {total:.2f})"
-            )
-        return value
+    service_plan_id: int = Field(gt=0)
 
 
 class OKRProgress(BaseModel):
