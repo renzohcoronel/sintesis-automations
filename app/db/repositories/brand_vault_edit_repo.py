@@ -58,13 +58,3 @@ def list_by_client(db: Session, client_id: int, *, limit: int = 20) -> list[Bran
         .limit(limit)
     )
     return list(db.execute(stmt).scalars())
-
-
-def get_latest(db: Session, client_id: int) -> BrandVaultEdit | None:
-    stmt = (
-        select(BrandVaultEdit)
-        .where(BrandVaultEdit.client_id == client_id)
-        .order_by(desc(BrandVaultEdit.edited_at))
-        .limit(1)
-    )
-    return db.execute(stmt).scalar_one_or_none()

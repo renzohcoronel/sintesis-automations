@@ -18,10 +18,10 @@ todo en la primera quincena).
 from __future__ import annotations
 
 import math
-from datetime import date, datetime
+from datetime import date
 from typing import get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.types import ContentFormat, Platform
 
@@ -58,26 +58,6 @@ def _validate_format_mix(value: dict[str, dict[str, int]]) -> dict[str, dict[str
             platform_clean[fmt] = count
         cleaned[platform] = platform_clean
     return cleaned
-
-
-class ServicePlanRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    slug: str
-    name: str
-    format_mix: dict[str, dict[str, int]]
-    includes_copy: bool
-    is_active: bool
-    created_at: datetime
-
-    @property
-    def pieces_per_month(self) -> int:
-        return sum(c for formats in self.format_mix.values() for c in formats.values())
-
-    @property
-    def platforms(self) -> list[str]:
-        return sorted(self.format_mix.keys())
 
 
 class ServicePlanCreate(BaseModel):

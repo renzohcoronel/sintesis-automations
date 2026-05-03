@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import first_error_message, get_db, templates
 from app.core.logging import get_logger
 from app.db.models.client import Client
 from app.db.models.content_cycle import ContentCycle
@@ -75,10 +75,6 @@ def _render_detail(
     )
 
 
-def _parse_hashtags(raw: str) -> list[str]:
-    return [tag.strip() for tag in raw.split(",") if tag.strip()]
-
-
 @router.get("/pieces/{piece_id}", response_class=HTMLResponse)
 def piece_detail(
     piece_id: int, request: Request, db: Session = Depends(get_db)
@@ -112,7 +108,7 @@ def approve_override(
             piece,
             cycle,
             client,
-            edit_error=f"Razón inválida: {_first_error_message(exc)}",
+            edit_error=f"Razón inválida: {first_error_message(exc)}",
         )
 
     if client is None:
@@ -156,7 +152,7 @@ def edit_piece(
                 "'requiere_revision_manual'"
             ),
         )
-    parsed_hashtags = _parse_hashtags(hashtags)
+    parsed_hashtags = [tag.strip() for tag in hashtags.split(",") if tag.strip()]
     edit_values: dict[str, object] = {
         "copy": copy,
         "cta": cta,
@@ -178,7 +174,7 @@ def edit_piece(
             cycle,
             client,
             edit_values=edit_values,
-            edit_error=_first_error_message(exc),
+            edit_error=first_error_message(exc),
         )
 
     if client is None:
@@ -245,11 +241,3 @@ def edit_piece(
     )
 
 
-def _first_error_message(exc: ValidationError) -> str:
-    errors = exc.errors()
-    if not errors:
-        return "validación falló"
-    first = errors[0]
-    loc = ".".join(str(p) for p in first.get("loc", ()))
-    msg = first.get("msg", "valor inválido")
-    return f"{loc}: {msg}" if loc else msg

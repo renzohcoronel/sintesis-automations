@@ -14,10 +14,6 @@ def _hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def get_by_client_id(db: Session, client_id: int) -> BrandVault | None:
-    return db.get(BrandVault, client_id)
-
-
 def get_content(db: Session, client_id: int) -> str | None:
     row = db.get(BrandVault, client_id)
     return row.content if row is not None else None

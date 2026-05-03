@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import field_errors, first_error_message, get_db, templates
 from app.core.logging import get_logger
 from app.db.repositories import service_plan_repo
 from app.schemas.service_plan import (
@@ -140,8 +140,8 @@ def create_plan(
             request,
             "create",
             values,
-            _first_error_message(exc),
-            _field_errors(exc),
+            first_error_message(exc),
+            field_errors(exc),
             422,
         )
 
@@ -235,8 +235,8 @@ def edit_plan(
             request,
             "edit",
             values,
-            _first_error_message(exc),
-            _field_errors(exc),
+            first_error_message(exc),
+            field_errors(exc),
             422,
             current_plan=plan,
         )
@@ -281,20 +281,3 @@ def _form_error_response(
     )
 
 
-def _first_error_message(exc: ValidationError) -> str:
-    errors = exc.errors()
-    if not errors:
-        return "validación falló"
-    first = errors[0]
-    loc = ".".join(str(p) for p in first.get("loc", ()))
-    msg = first.get("msg", "valor inválido")
-    return f"{loc}: {msg}" if loc else msg
-
-
-def _field_errors(exc: ValidationError) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for err in exc.errors():
-        loc = ".".join(str(p) for p in err.get("loc", ()))
-        if loc:
-            out[loc] = err.get("msg", "valor inválido")
-    return out

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import field_errors, first_error_message, get_db, templates
 from app.core.exceptions import ClientNotFoundError
 from app.core.logging import get_logger
 from app.db.models.agent_run import AgentRun
@@ -129,8 +129,8 @@ def create_client(
             "create",
             db,
             values,
-            _first_error_message(exc),
-            _field_errors(exc),
+            first_error_message(exc),
+            field_errors(exc),
             422,
         )
 
@@ -227,8 +227,8 @@ def edit_client(
             "edit",
             db,
             values,
-            _first_error_message(exc),
-            _field_errors(exc),
+            first_error_message(exc),
+            field_errors(exc),
             422,
             current_client=client,
         )
@@ -338,20 +338,3 @@ def _form_error_response(
     )
 
 
-def _first_error_message(exc: ValidationError) -> str:
-    errors = exc.errors()
-    if not errors:
-        return "validación falló"
-    first = errors[0]
-    loc = ".".join(str(p) for p in first.get("loc", ()))
-    msg = first.get("msg", "valor inválido")
-    return f"{loc}: {msg}" if loc else msg
-
-
-def _field_errors(exc: ValidationError) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for err in exc.errors():
-        loc = ".".join(str(p) for p in err.get("loc", ()))
-        if loc:
-            out[loc] = err.get("msg", "valor inválido")
-    return out

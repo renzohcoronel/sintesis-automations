@@ -9,18 +9,6 @@ from app.config import settings
 from app.services.notion.client import NotionClient
 
 
-def _rich_text(value: str) -> list[dict[str, Any]]:
-    return [{"type": "text", "text": {"content": value[:2000]}}]
-
-
-def _select(value: str) -> dict[str, Any]:
-    return {"name": value}
-
-
-def _date(value: date) -> dict[str, Any]:
-    return {"start": value.isoformat()}
-
-
 class NotionDatabases:
     """Helpers tipados para CRUD por base de datos."""
 
@@ -65,24 +53,34 @@ class NotionDatabases:
         status: str,
     ) -> dict[str, Any]:
         properties: dict[str, Any] = {
-            "Title": {"title": _rich_text(title)},
-            "Date": {"date": _date(publication_date)},
-            "Platform": {"select": _select(platform)},
-            "Pillar": {"select": _select(pillar)},
-            "Format": {"select": _select(content_format)},
-            "Status": {"select": _select(status)},
-            "Hashtags": {"rich_text": _rich_text(" ".join(hashtags))},
+            "Title": {"title": [{"type": "text", "text": {"content": title[:2000]}}]},
+            "Date": {"date": {"start": publication_date.isoformat()}},
+            "Platform": {"select": {"name": platform}},
+            "Pillar": {"select": {"name": pillar}},
+            "Format": {"select": {"name": content_format}},
+            "Status": {"select": {"name": status}},
+            "Hashtags": {
+                "rich_text": [
+                    {"type": "text", "text": {"content": " ".join(hashtags)[:2000]}}
+                ]
+            },
         }
         if client_relation_id:
             properties["Client"] = {"relation": [{"id": client_relation_id}]}
         if cycle_relation_id:
             properties["Cycle"] = {"relation": [{"id": cycle_relation_id}]}
         if copy is not None:
-            properties["Copy"] = {"rich_text": _rich_text(copy)}
+            properties["Copy"] = {
+                "rich_text": [{"type": "text", "text": {"content": copy[:2000]}}]
+            }
         if cta is not None:
-            properties["CTA"] = {"rich_text": _rich_text(cta)}
+            properties["CTA"] = {
+                "rich_text": [{"type": "text", "text": {"content": cta[:2000]}}]
+            }
         if design_notes is not None:
-            properties["Design Notes"] = {"rich_text": _rich_text(design_notes)}
+            properties["Design Notes"] = {
+                "rich_text": [{"type": "text", "text": {"content": design_notes[:2000]}}]
+            }
         return properties
 
     def create_content_piece(
