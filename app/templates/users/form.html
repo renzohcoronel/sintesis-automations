@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == "edit" %}Editar {{ target_user.email }}{% else %}Nuevo usuario{% endif %}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li><a href="/users">Usuarios</a></li>
+    {% if mode == "edit" %}
+    <li>Editar {{ target_user.email }}</li>
+    {% else %}
+    <li>Nuevo</li>
+    {% endif %}
+  </ul>
+</nav>
+
+<h1>{% if mode == "edit" %}Editar usuario{% else %}Nuevo usuario{% endif %}</h1>
+
+{% if form_error %}
+<p role="alert" class="error">{{ form_error }}</p>
+{% endif %}
+
+<form method="post" action="{% if mode == 'edit' %}/users/{{ target_user.id }}/edit{% else %}/users{% endif %}">
+  <label for="email">
+    Email
+    <input
+      type="email"
+      id="email"
+      name="email"
+      value="{{ values.email }}"
+      autocomplete="email"
+      required
+    >
+    {% if field_errors.email %}<small class="error">{{ field_errors.email }}</small>{% endif %}
+  </label>
+
+  <label for="full_name">
+    Nombre completo
+    <input
+      type="text"
+      id="full_name"
+      name="full_name"
+      value="{{ values.full_name }}"
+      maxlength="200"
+      required
+    >
+    {% if field_errors.full_name %}<small class="error">{{ field_errors.full_name }}</small>{% endif %}
+  </label>
+
+  <label for="password">
+    Password
+    {% if mode == "edit" %}<small class="muted">(dejar vacío para no cambiar)</small>{% endif %}
+    <input
+      type="password"
+      id="password"
+      name="password"
+      autocomplete="new-password"
+      minlength="8"
+      {% if mode == "create" %}required{% endif %}
+    >
+    {% if field_errors.password %}<small class="error">{{ field_errors.password }}</small>{% endif %}
+  </label>
+
+  <label for="password_confirm">
+    Confirmar password
+    <input
+      type="password"
+      id="password_confirm"
+      name="password_confirm"
+      autocomplete="new-password"
+      minlength="8"
+      {% if mode == "create" %}required{% endif %}
+    >
+    {% if field_errors.password_confirm %}<small class="error">{{ field_errors.password_confirm }}</small>{% endif %}
+  </label>
+
+  <label>
+    <input type="checkbox" name="is_active" value="1" {% if values.is_active %}checked{% endif %}>
+    Usuario activo
+  </label>
+  {% if field_errors.is_active %}<small class="error">{{ field_errors.is_active }}</small>{% endif %}
+
+  <button type="submit">{% if mode == "edit" %}Guardar cambios{% else %}Crear usuario{% endif %}</button>
+  <a role="button" class="secondary" href="/users">Cancelar</a>
+</form>
+{% endblock %}

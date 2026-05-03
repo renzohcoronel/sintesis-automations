@@ -1,5 +1,5 @@
 """Trigger manual de la UI: dispara el Workflow Agno en background y expone
-el endpoint de polling. Sin auth — el bind a 127.0.0.1 es la defensa."""
+el endpoint de polling."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from pydantic import ValidationError
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import get_current_user, get_db, templates
 from app.api.services.strategy_runner import (
     create_agent_run_for_strategy,
     run_workflow_for_run,
@@ -35,7 +35,7 @@ from app.schemas.commercial_date import CommercialDate
 from app.schemas.weekly_trend import WeeklyTrend
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 TIMEOUT_SECONDS = 600
 RUNNING_CUTOFF_MINUTES = 30
@@ -218,11 +218,9 @@ def trigger_generate_all_ui(
 ) -> HTMLResponse:
     """Dispara la generación de grilla para TODOS los clientes activos.
 
-    Reemplaza al cron `biweekly_cycle_generation` removido — la operación
-    ahora la dispara el operador con el botón del dashboard. Por cada
-    cliente activo crea su propio `AgentRun` y lo encola como BackgroundTask
-    independiente. Si un cliente ya tiene un run en curso (≤30 min), se
-    saltea — no se cancela ni reemplaza.
+    Por cada cliente activo crea su propio `AgentRun` y lo encola como
+    BackgroundTask independiente. Si un cliente ya tiene un run en curso
+    (≤30 min), se saltea — no se cancela ni reemplaza.
     """
     dispatched: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []

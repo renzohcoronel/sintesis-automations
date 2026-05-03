@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
 from app.api.services.strategy_runner import (
     create_agent_run_for_strategy,
     run_workflow_for_run,
@@ -13,7 +13,7 @@ from app.api.services.strategy_runner import (
 from app.core.exceptions import ClientNotFoundError
 from app.db.repositories import client_repo
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.post("/generate-cycle/{client_slug}")

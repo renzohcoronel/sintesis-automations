@@ -7,14 +7,14 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import get_current_user, get_db, templates
 from app.api.services.pagination import Paginator
 from app.core.exceptions import ClientNotFoundError
 from app.db.models.agent_run import AgentRun
 from app.db.models.content_cycle import ContentCycle
 from app.db.repositories import client_repo, content_piece_repo
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 # Acotado por format_mix quincenal (~10-80 piezas en planes grandes). 25 cabe
 # casi todo en una pantalla y deja al operador subir per_page si quiere ver
@@ -60,7 +60,6 @@ def cycle_detail(
     )
     recent_runs = list(db.execute(runs_stmt).scalars())
 
-    # Buscar el run que generó este cycle por metadata_json.cycle_id.
     cycle_run: AgentRun | None = None
     for run in recent_runs:
         if run.metadata_json and run.metadata_json.get("cycle_id") == cycle_id:

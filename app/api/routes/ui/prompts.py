@@ -7,14 +7,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import get_current_user, get_db, templates
 from app.api.services.pagination import Paginator
 from app.core.logging import get_logger
 from app.db.models.prompt import Prompt
 from app.db.repositories import prompt_repo
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 MAX_PROMPT_BYTES = 200 * 1024  # 200 KB por prompt
 PROMPTS_PER_PAGE = 25

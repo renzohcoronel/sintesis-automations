@@ -14,6 +14,7 @@ from app.db.models.content_piece import ContentPiece
 from app.db.models.okr import OKR
 from app.db.models.prompt import Prompt, PromptVersion
 from app.db.models.service_plan import ServicePlan
+from app.db.models.user import User
 
 __all__ = [
     "OKR",
@@ -28,4 +29,5 @@ __all__ = [
     "Prompt",
     "PromptVersion",
     "ServicePlan",
+    "User",
 ]

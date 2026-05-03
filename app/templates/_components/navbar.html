@@ -9,6 +9,7 @@
     <li><a href="/service-plans">Planes</a></li>
     <li><a href="/prompts">Prompts</a></li>
     <li><a href="/settings">Settings</a></li>
+    <li><a href="/users">Usuarios</a></li>
     <li><a href="/help">Ayuda</a></li>
   </ul>
   {% if current_client %}
@@ -16,4 +17,12 @@
       {{ current_client.name }}
     </a>
   {% endif %}
+  <span class="brand-nav__context" style="display:flex;gap:.6rem;align-items:center;">
+    <a href="/me" title="Mi cuenta">
+      {% if current_user %}{{ current_user.full_name }}{% else %}Mi cuenta{% endif %}
+    </a>
+    <form method="post" action="/logout" style="margin:0;">
+      <button type="submit" class="secondary outline" style="padding:.15rem .55rem;font-size:.85em;">Salir</button>
+    </form>
+  </span>
 </nav>

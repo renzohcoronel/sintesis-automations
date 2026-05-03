@@ -106,7 +106,7 @@ def set_model_snapshot(
     """Persiste el snapshot resuelto al `load_context` step.
 
     Snapshot = `{"service_plan_slug": ..., "includes_copy": ..., "resolved_at": <iso ts>}`.
-    Modelos por agente quedan en las tablas de Agno (SqliteDb).
+    Modelos por agente quedan en las tablas de Agno (AGNO_DATABASE_URL).
     """
     run = db.get(AgentRun, run_id)
     if run is None:

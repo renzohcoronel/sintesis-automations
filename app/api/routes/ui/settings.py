@@ -45,7 +45,7 @@ from openai import (
 from sqlalchemy.orm import Session
 
 from app.agents.base import resolve_runtime_settings
-from app.api.deps import get_db, templates
+from app.api.deps import get_current_user, get_db, templates
 from app.core.constants import (
     MODEL_CATALOG,
     PROVIDER_LABELS,
@@ -59,7 +59,7 @@ from app.db.repositories import app_settings_repo
 
 logger = get_logger(__name__)
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 VALIDATE_TIMEOUT_S = 5.0
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"

@@ -11,7 +11,13 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import field_errors, first_error_message, get_db, templates
+from app.api.deps import (
+    field_errors,
+    first_error_message,
+    get_current_user,
+    get_db,
+    templates,
+)
 from app.api.services.pagination import Paginator
 from app.core.logging import get_logger
 from app.db.models.service_plan import ServicePlan
@@ -26,7 +32,7 @@ from app.schemas.service_plan import (
 )
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 # per_page por defecto. Service plans crece muy poco (<10), pero paginamos por
 # consistencia y dejamos al operador subir per_page si quiere ver todos.

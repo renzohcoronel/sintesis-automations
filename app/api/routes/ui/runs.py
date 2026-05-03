@@ -1,7 +1,8 @@
 """Listado de runs por cliente.
 
 El detalle granular del workflow (steps, mensajes por agente, métricas por
-step) se persiste en las tablas nativas de Agno (`SqliteDb`). Esta vista
+step) se persiste en las tablas nativas de Agno (DB configurada vía
+`AGNO_DATABASE_URL`). Esta vista
 muestra solo el handle del run (`agent_run`).
 """
 
@@ -16,7 +17,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import get_current_user, get_db, templates
 from app.api.services.pagination import Paginator
 from app.api.services.run_chat import (
     SYSTEM_LABELS,
@@ -30,7 +31,7 @@ from app.db.models.agent_run import AgentRun
 from app.db.models.client import Client
 from app.db.repositories import client_repo
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 # per_page por defecto. El operador puede cambiarlo desde el selector del pager.
 RUNS_PER_PAGE = 25

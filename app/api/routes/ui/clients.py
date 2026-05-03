@@ -10,7 +10,13 @@ from pydantic import ValidationError
 from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import field_errors, first_error_message, get_db, templates
+from app.api.deps import (
+    field_errors,
+    first_error_message,
+    get_current_user,
+    get_db,
+    templates,
+)
 from app.api.services.pagination import Paginator
 from app.core.exceptions import ClientNotFoundError
 from app.core.logging import get_logger
@@ -22,7 +28,7 @@ from app.db.repositories import client_repo, service_plan_repo
 from app.schemas.client import ClientCreate, ClientUpdate
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 # per_page por defecto. Clientes no crece rápido pero el N+1 (subquery por
 # cliente para cycles_count) se beneficia de tope explícito.

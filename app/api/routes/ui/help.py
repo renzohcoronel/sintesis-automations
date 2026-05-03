@@ -7,14 +7,13 @@ el contrato de URL no cambia (los slugs son estables).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from app.api.deps import templates
+from app.api.deps import get_current_user, templates
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
-# slug → (título, descripción corta para el índice).
 # El orden acá manda el orden visual en el índice.
 HELP_ARTICLES: dict[str, dict[str, str]] = {
     "como-funciona": {

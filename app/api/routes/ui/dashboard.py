@@ -8,14 +8,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agents.base import resolve_runtime_settings
-from app.api.deps import get_db, templates
+from app.api.deps import get_current_user, get_db, templates
 from app.api.services.pagination import Paginator
 from app.core.constants import MODEL_CATALOG, PROVIDER_LABELS
 from app.db.models.client import Client
 from app.db.models.content_cycle import ContentCycle
 from app.db.models.content_piece import ContentPiece
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 # Dashboard muestra solo clientes activos. per_page bajo porque cada fila
 # dispara 2 subqueries (cycles_count + manual_review_count).
@@ -45,8 +45,6 @@ def _build_system_status(db: Session) -> dict[str, dict[str, str]]:
             "detail": f"No configurada ({provider_label}) — runs fallarán con auth error",
         }
 
-    # Display del modelo: enriquecer con el display_name del catálogo si está,
-    # sino mostrar el id pelado.
     catalog_entry = next(
         (e for e in MODEL_CATALOG.get(provider, []) if e["id"] == model_id),
         None,

@@ -14,7 +14,7 @@ from fastapi import (
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import get_current_user, get_db, templates
 from app.api.services import brand_vault_editor
 from app.api.services.brand_vault_editor import (
     MAX_CONTENT_BYTES,
@@ -26,7 +26,7 @@ from app.core.logging import get_logger
 from app.db.repositories import brand_vault_edit_repo, client_repo
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 # History panel: 20 entradas por página mantiene el panel digerible. Los
 # saves repetidos (rolling) hacen que crezca rápido cuando el operador itera.

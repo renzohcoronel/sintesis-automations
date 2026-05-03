@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Usuarios · Síntesis{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ul>
+    <li><a href="/">Dashboard</a></li>
+    <li>Usuarios</li>
+  </ul>
+</nav>
+
+<header class="grid">
+  <hgroup>
+    <h1>Usuarios</h1>
+    <p class="muted">Operadores con acceso al panel. Cualquier usuario activo puede crear, editar o desactivar a otros (no hay roles).</p>
+  </hgroup>
+  <div style="text-align: right;">
+    <a role="button" href="/users/new">+ Nuevo usuario</a>
+  </div>
+</header>
+
+{% if flash_created %}
+<p role="status">✓ Usuario creado.</p>
+{% endif %}
+
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Email</th>
+      <th scope="col">Nombre</th>
+      <th scope="col">Estado</th>
+      <th scope="col">Último login</th>
+      <th scope="col">Acciones</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for user in users %}
+    <tr>
+      <td>
+        <code>{{ user.email }}</code>
+        {% if user.id == current_user.id %}<small class="muted">(vos)</small>{% endif %}
+      </td>
+      <td>{{ user.full_name }}</td>
+      <td>
+        {% if user.is_active %}
+        <mark class="success">activo</mark>
+        {% else %}
+        <mark class="muted">inactivo</mark>
+        {% endif %}
+      </td>
+      <td>
+        {% if user.last_login_at %}
+          {{ user.last_login_at.strftime("%Y-%m-%d %H:%M") }}
+        {% else %}
+          <span class="muted">nunca</span>
+        {% endif %}
+      </td>
+      <td>
+        <a href="/users/{{ user.id }}/edit">Editar</a>
+        {% if user.is_active and user.id != current_user.id %}
+        &middot;
+        <form method="post" action="/users/{{ user.id }}/deactivate" style="display:inline;">
+          <button type="submit" class="secondary outline" style="padding:0 .5rem;font-size:.85em;"
+                  onclick="return confirm('¿Desactivar a {{ user.email }}?')">
+            Desactivar
+          </button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,7 +1,8 @@
 """Modelo AgentRun: handle público de cada ejecución del Workflow Agno.
 
 El detalle del workflow run (steps, mensajes, métricas por step) lo persiste
-Agno en sus propias tablas (`SqliteDb` en `data/app.db`). Este row es el
+Agno en sus propias tablas (DB configurada vía `AGNO_DATABASE_URL`,
+desacoplada de la DB principal). Este row es el
 "identificador estable" que la UI usa para polling, listado y triggers.
 """
 

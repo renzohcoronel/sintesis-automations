@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.deps import first_error_message, get_db, templates
+from app.api.deps import first_error_message, get_current_user, get_db, templates
 from app.core.logging import get_logger
 from app.db.models.client import Client
 from app.db.models.content_cycle import ContentCycle
@@ -22,7 +22,7 @@ from app.validators.format_validator import validate_format
 from app.validators.rules_hash import compute_rules_hash
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 def _load_piece_or_404(
@@ -223,10 +223,8 @@ def edit_piece(
     )
 
     if new_status == "borrador_ia":
-        # Pieza limpia: re-render sin form de edit. Las violaciones quedan vacías.
         return _render_detail(db, request, updated, cycle, client)
 
-    # Sigue fallando: re-render con form pre-llenado para reintento.
     return _render_detail(
         db,
         request,

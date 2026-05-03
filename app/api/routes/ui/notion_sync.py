@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, templates
+from app.api.deps import get_current_user, get_db, templates
 from app.api.services import notion_sync
 from app.core.exceptions import ClientNotFoundError
 from app.core.logging import get_logger
@@ -22,7 +22,7 @@ from app.db.models.content_cycle import ContentCycle
 from app.db.repositories import client_repo, content_piece_repo
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.post("/pieces/{piece_id}/sync-notion", response_class=HTMLResponse)

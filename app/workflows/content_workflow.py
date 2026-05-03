@@ -30,7 +30,6 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from agno.db.sqlite import SqliteDb
 from agno.workflow import Condition, Loop, Step, Workflow
 
 from app.agents.base import resolve_runtime_settings
@@ -39,8 +38,8 @@ from app.agents.content.context_analyst import build_context_analyst
 from app.agents.content.copy_batch_generator import build_copy_batch_generator
 from app.agents.content.copy_generator import build_copy_generator
 from app.agents.content.ideator import build_ideator
-from app.config import settings
 from app.db.session import SessionLocal
+from app.workflows.agno_db import build_agno_db
 from app.workflows.executors import (
     apply_naming_to_skeletons,
     finalize,
@@ -64,19 +63,6 @@ from app.workflows.executors import (
 
 WORKFLOW_NAME = "biweekly-content"
 WORKFLOW_ID = "biweekly_content"
-
-
-def _agno_db() -> SqliteDb:
-    """SqliteDb apuntando al mismo `data/app.db`. Agno crea sus tablas
-    propias (sessions, metrics, traces) sin colisionar con las nuestras."""
-    db_url = settings.DATABASE_URL
-    if db_url.startswith("sqlite:///"):
-        db_file = db_url.replace("sqlite:///", "", 1)
-    elif db_url.startswith("sqlite+pysqlite:///"):
-        db_file = db_url.replace("sqlite+pysqlite:///", "", 1)
-    else:
-        db_file = "data/agno.db"
-    return SqliteDb(db_file=db_file)
 
 
 def build_content_workflow() -> Workflow:
@@ -213,7 +199,7 @@ def build_content_workflow() -> Workflow:
             "Pipeline quincenal: Analista → Ideador → Calendarizador → "
             "Copy Batch (coherencia) + retry per-pieza para violaciones."
         ),
-        db=_agno_db(),
+        db=build_agno_db(),
         steps=[
             Step(name="load_context", executor=_exec(load_context, feeds="context_analyst")),
             Step(name="context_analyst", agent=context_analyst),
